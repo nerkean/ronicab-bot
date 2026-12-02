@@ -2,26 +2,36 @@ const Order = require('./models/Order');
 const BannedUser = require('./models/BannedUser');
 const Settings = require('./models/Settings');
 const PriceConfig = require('./models/PriceConfig');
+const User = require('./models/User');
 
 const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;   // как часто делать бэкап
 const CHECK_INTERVAL_MS = 60 * 60 * 1000;         // как часто проверять, не пора ли
 const LAST_BACKUP_KEY = 'last_backup_at';         // служебный ключ в Settings (не показывается в админке)
 
+const BACKUP_FORMAT_VERSION = 2;
+
 let backupInProgress = false;
+
+// Содержимое бэкапа. Формат читает scripts/restore-backup.js — меняя его, обнови и скрипт.
+// Картинки (устаревшее imageBase64) не включаем: они раздувают файл, а у документов в Telegram лимит 50 МБ.
+// Сессии не включаем: это временное состояние диалогов.
+async function buildBackupData() {
+    return {
+        version: BACKUP_FORMAT_VERSION,
+        createdAt: new Date(),
+        orders: await Order.find().select('-imageBase64').lean(),
+        bans: await BannedUser.find().lean(),
+        users: await User.find().lean(),
+        settings: await Settings.find().lean(),
+        priceConfig: await PriceConfig.find().lean()
+    };
+}
 
 // Возвращает true, если бэкап ушёл в канал
 async function runBackup(bot) {
     try {
         const dateStr = new Date().toISOString().split('T')[0];
-
-        // Собираем все данные в один объект. Картинки (устаревшее imageBase64) не включаем:
-        // они раздувают файл, а у документов в Telegram лимит 50 МБ.
-        const backupData = JSON.stringify({
-            orders: await Order.find().select('-imageBase64').lean(),
-            bans: await BannedUser.find().lean(),
-            settings: await Settings.find().lean(),
-            priceConfig: await PriceConfig.find().lean()
-        }, null, 2);
+        const backupData = JSON.stringify(await buildBackupData(), null, 2);
 
         // Отправляем файл прямо в секретный канал (без сохранения на диск)
         await bot.telegram.sendDocument(process.env.BACKUP_CHANNEL_ID, {
@@ -70,4 +80,4 @@ function startAutoBackups(bot) {
     setInterval(() => backupIfDue(bot), CHECK_INTERVAL_MS);
 }
 
-module.exports = { startAutoBackups, backupIfDue };
+module.exports = { startAutoBackups, backupIfDue, buildBackupData };

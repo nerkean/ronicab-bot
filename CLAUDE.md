@@ -31,7 +31,8 @@
 | `priceService.js` | Прайс: расчёт цены, белый список значений формы, отдача в форму, редактирование из админки |
 | `settingsService.js` | Настройки key/value (`SETTINGS_SCHEMA`) с валидацией |
 | `i18n.js` | `makeT`, `getUserT`, `escapeHtml`, определение языка — общие для бота и сервера |
-| `backupService.js` | Раз в час проверяет, прошли ли сутки с последнего успешного бэкапа (`Settings.last_backup_at`, служебный ключ). Если прошли — отправляет JSON-дамп (заказы без картинок, баны, настройки, прайс) в `BACKUP_CHANNEL_ID`. Перезапуски не плодят дублей; неудачная отправка повторяется через час. Без `BACKUP_CHANNEL_ID` выключен |
+| `backupService.js` | Раз в час проверяет, прошли ли сутки с последнего успешного бэкапа (`Settings.last_backup_at`, служебный ключ). Если прошли — отправляет JSON-дамп (заказы без картинок, баны, настройки, прайс) в `BACKUP_CHANNEL_ID`. Перезапуски не плодят дублей; неудачная отправка повторяется через час. Без `BACKUP_CHANNEL_ID` выключен. Формат (version 2): orders, bans, users, settings, priceConfig |
+| `scripts/restore-backup.js` | Восстановление из JSON-бэкапа: `node scripts/restore-backup.js file.json [--env .env.dev] [--dry-run] [--wipe] [--yes]`. Проверяет схему, в непустую базу без `--wipe` не пишет, для `--wipe` просит ввести имя базы, в конце сверяет количество документов. Проверять бэкапы — восстановлением в dev-базу |
 | `models/` | `Order`, `User` (язык), `BannedUser`, `Settings`, `Session` (сессии Telegraf), `PriceConfig` (один документ) |
 | `locales/ru.json`, `en.json` | Тексты; **HTML-разметка** (`<b>`, `<code>`), плейсхолдеры `{name}` |
 | `public/index.html` | Mini App: форма заказа (цены берёт из `/api/prices`) |
