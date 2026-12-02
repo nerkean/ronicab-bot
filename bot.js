@@ -475,7 +475,7 @@ bot.action(/^accept_(.+)$/, adminOnly(async (ctx) => {
             const goesToWaitlist = !order.isUrgent && await countActiveOrders() >= maxSlots;
             const update = goesToWaitlist
                 ? { status: 'waitlist' }
-                : { status: 'awaiting_payment', paymentDeadline: await paymentDeadlineFromNow(), receiptSentAt: null };
+                : { status: 'awaiting_payment', paymentDeadline: await paymentDeadlineFromNow(), receiptSentAt: null, paymentReminderSentAt: null };
 
             const updated = await Order.findOneAndUpdate({ _id: order._id, status: 'pending' }, update, { returnDocument: 'after' });
             return updated && { order: updated, goesToWaitlist };
@@ -550,7 +550,7 @@ bot.action(/^reject_payment_(.+)$/, adminOnly(async (ctx) => {
     // Чек отклонён: клиент может прислать новый, таймер оплаты запускается заново
     const order = await Order.findOneAndUpdate(
         { _id: ctx.match[1], status: 'awaiting_payment' },
-        { receiptSentAt: null, paymentDeadline: await paymentDeadlineFromNow() },
+        { receiptSentAt: null, paymentDeadline: await paymentDeadlineFromNow(), paymentReminderSentAt: null },
         { returnDocument: 'after' }
     );
     if (!order) return ctx.answerCbQuery('Заказ уже обработан', { show_alert: true });

@@ -51,6 +51,7 @@
 → клиент платит: UAH/USDT (скрин чека → `receiptSentAt`, `paymentMethod` → админ подтверждает) или Stars (автоматически)
 → `accepted` → «Арт готов» + фото → `completed` → клиенту уходит кнопка review.html.
 - Слоты занимают `ACTIVE_STATUSES` = `accepted`, `awaiting_payment`.
+- За 6 ч до конца срока (но не раньше последней четверти срока) клиенту уходит напоминание с кнопками оплаты (`remindUnpaidOrders`, метка `paymentReminderSentAt` сбрасывается при каждом новом дедлайне).
 - Не оплатил за `payment_timeout_hours` и не прислал чек → `expired` (задача раз в 10 минут, `expireUnpaidOrders`). Отклонённый чек перезапускает таймер.
 - Освобождение слота (completed / expired / удаление / бан / рост `max_slots`) → `notifyWaitlistMovement` продвигает очередь, пока есть свободные слоты.
 - Прочие статусы: `declined`, `cancelled_by_client`.

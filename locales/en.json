@@ -117,6 +117,7 @@
 "stars_success": "✅ Stars payment successfully received! The artist is already starting to work.",
 "socials_empty": "Social links are coming soon 🎨",
 "status_expired": "⌛️ Not paid in time",
+"payment_reminder": "⏰ <b>Payment reminder for order #{orderId}</b>\nAbout {left} h left. If the order isn't paid in time, the slot will go to the next person in the queue.\n\nTotal to pay:\n🇺🇦 {uah} UAH\n💎 {usdt} USDT\n⭐️ {stars} Stars\n\nChoose a convenient payment method:",
 "order_expired": "⌛️ <b>The payment time for order #{orderId} has expired</b>\nThe slot went to the next person in the queue. If you still want the art, please place a new order 💛",
 "pay_details_missing": "⚠️ Payment details for this method are not set yet. Please choose another method or message the artist.",
 "portfolio_prices": "💰 <b>Prices</b>",

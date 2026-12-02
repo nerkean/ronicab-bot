@@ -35,14 +35,16 @@ function paymentMethodsKeyboard(t, orderId) {
     ]);
 }
 
-// Сообщение «к оплате … выберите способ». localeKey: order_accepted | queue_reached | payment_menu
-async function buildPaymentRequest(t, order, localeKey) {
+// Сообщение «к оплате … выберите способ». localeKey: order_accepted | queue_reached | payment_menu | payment_reminder
+async function buildPaymentRequest(t, order, localeKey, extraVars = {}) {
     const hours = await getSetting('payment_timeout_hours');
     const text = t(localeKey, {
         uah: order.priceUah || order.price,
         usdt: order.priceUsdt || '...',
         stars: order.priceStars || '...',
-        hours
+        hours,
+        orderId: order.id.slice(-6),
+        ...extraVars
     });
     return [text, { parse_mode: 'HTML', ...paymentMethodsKeyboard(t, order.id) }];
 }
@@ -53,7 +55,7 @@ async function promoteWaitlistUnlocked(bot) {
     while (await countActiveOrders() < maxSlots) {
         const next = await Order.findOneAndUpdate(
             { status: 'waitlist' },
-            { status: 'awaiting_payment', paymentDeadline: await paymentDeadlineFromNow(), receiptSentAt: null },
+            { status: 'awaiting_payment', paymentDeadline: await paymentDeadlineFromNow(), receiptSentAt: null, paymentReminderSentAt: null },
             { sort: { createdAt: 1 }, returnDocument: 'after' }
         );
         if (!next) return;
@@ -106,6 +108,43 @@ function expireUnpaidOrders(bot) {
     });
 }
 
+// За сколько до конца срока напоминать: 6 ч, но не больше четверти срока
+// (при сроке 4 ч напоминание придёт за час, а не сразу после принятия заказа)
+const REMINDER_BEFORE_MS = 6 * 60 * 60 * 1000;
+function reminderWindowMs(timeoutHours) {
+    return Math.min(REMINDER_BEFORE_MS, timeoutHours * 60 * 60 * 1000 / 4);
+}
+
+// Напоминание клиентам, у которых скоро истечёт срок оплаты. Слоты не трогает, блокировка не нужна.
+async function remindUnpaidOrders(bot) {
+    const timeoutHours = await getSetting('payment_timeout_hours');
+    const now = Date.now();
+    const candidates = await Order.find({
+        status: 'awaiting_payment',
+        receiptSentAt: null,
+        paymentReminderSentAt: null,
+        paymentDeadline: { $gt: new Date(now), $lte: new Date(now + reminderWindowMs(timeoutHours)) }
+    });
+
+    for (const candidate of candidates) {
+        // Атомарно помечаем, чтобы напоминание не ушло дважды
+        const order = await Order.findOneAndUpdate(
+            { _id: candidate._id, status: 'awaiting_payment', receiptSentAt: null, paymentReminderSentAt: null },
+            { paymentReminderSentAt: new Date() },
+            { returnDocument: 'after' }
+        );
+        if (!order) continue;
+
+        const leftHours = Math.max(1, Math.round((order.paymentDeadline - Date.now()) / (60 * 60 * 1000)));
+        try {
+            const tClient = await getUserT(order.userId);
+            await bot.telegram.sendMessage(order.userId, ...(await buildPaymentRequest(tClient, order, 'payment_reminder', { left: leftHours })));
+        } catch (e) {
+            console.error(`[Напоминание об оплате] Не удалось написать юзеру ${order.userId}:`, e.message);
+        }
+    }
+}
+
 // Бан: снимаем все неоплаченные заказы пользователя (оплаченные 'accepted' остаются — деньги уже получены)
 // и двигаем очередь, если освободился слот.
 async function declineUnpaidOrdersOf(bot, userId) {
@@ -115,7 +154,10 @@ async function declineUnpaidOrdersOf(bot, userId) {
 }
 
 function startPaymentExpiryJob(bot) {
-    const run = () => expireUnpaidOrders(bot).catch(e => console.error('[Таймаут оплаты] Ошибка:', e));
+    const run = async () => {
+        await remindUnpaidOrders(bot).catch(e => console.error('[Напоминание об оплате] Ошибка:', e));
+        await expireUnpaidOrders(bot).catch(e => console.error('[Таймаут оплаты] Ошибка:', e));
+    };
     run();
     setInterval(run, EXPIRY_CHECK_INTERVAL_MS);
 }
@@ -128,6 +170,7 @@ module.exports = {
     buildPaymentRequest,
     notifyWaitlistMovement,
     expireUnpaidOrders,
+    remindUnpaidOrders,
     declineUnpaidOrdersOf,
     startPaymentExpiryJob
 };
