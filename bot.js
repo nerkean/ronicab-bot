@@ -18,6 +18,7 @@ const {
 const ChatMessage = require('./models/ChatMessage');
 const { isCommissionsOpen, notifyOpenSubscribers } = require('./commissionsService');
 const { reportError } = require('./alertService');
+const { dueDateFromNow, endOfDayAfter, formatDueDate } = require('./deadlineService');
 
 const bot = new Telegraf(process.env.BOT_TOKEN);
 
@@ -216,6 +217,7 @@ function workKeyboard(orderId, { paidWithStars = false } = {}) {
     const rows = [
         [Markup.button.callback('✏️ Отправить скетч', `sketch_upload_${orderId}`)],
         [Markup.button.callback('💬 Написать клиенту', `chat_reply_${orderId}`)],
+        [Markup.button.callback('📅 Изменить срок', `due_change_${orderId}`)],
         [Markup.button.callback('🏁 Арт готов!', `finish_${orderId}`)]
     ];
     if (paidWithStars) rows.push([Markup.button.callback('↩️ Вернуть звёзды', `refund_ask_${orderId}`)]);
@@ -264,7 +266,36 @@ uploadSketchScene.on('photo', async (ctx) => {
     await ctx.reply(`✅ Скетч отправлен клиенту ${escapeHtml(order.username)} (#${shortId(order)}). Жду ответа.`, { parse_mode: 'HTML' });
 });
 
-const stage = new Scenes.Stage([paymentScene, customTipScene, uploadArtScene, uploadSketchScene]);
+const MAX_WORK_DAYS = 60;
+const dueDateScene = new Scenes.BaseScene('DUE_DATE_SCENE');
+dueDateScene.enter((ctx) => ctx.reply(`📅 Через сколько дней (считая от сегодня) арт будет готов? Отправьте число от 1 до ${MAX_WORK_DAYS}.`,
+    Markup.inlineKeyboard([[Markup.button.callback('❌ Отмена', 'cancel_due')]])));
+dueDateScene.action('cancel_due', (ctx) => { ctx.answerCbQuery().catch(() => {}); ctx.reply('Срок не изменён.'); return ctx.scene.leave(); });
+dueDateScene.on('text', async (ctx) => {
+    if (!isAdmin(ctx)) return ctx.scene.leave();
+    const days = Number(ctx.message.text.trim());
+    if (!Number.isInteger(days) || days < 1 || days > MAX_WORK_DAYS) return ctx.reply(`⚠️ Нужно целое число от 1 до ${MAX_WORK_DAYS}.`);
+
+    const orderId = ctx.scene.session.currentOrderId;
+    const dueDate = endOfDayAfter(days);
+    const order = mongoose.isValidObjectId(orderId) ? await Order.findOneAndUpdate(
+        { _id: orderId, status: 'accepted' },
+        { dueDate, dueReminderSentAt: null, overdueNotifiedAt: null },
+        { returnDocument: 'after' }
+    ) : null;
+    await ctx.scene.leave();
+    if (!order) return ctx.reply('⚠️ Заказ не найден или уже не в работе.');
+
+    try {
+        const tClient = await getUserT(order.userId);
+        await bot.telegram.sendMessage(order.userId, tClient('due_date_changed', { orderId: shortId(order), date: formatDueDate(tClient, dueDate) }), { parse_mode: 'HTML' });
+    } catch (e) {
+        console.error(`[Срок] Не удалось уведомить клиента ${order.userId}:`, e.message);
+    }
+    await ctx.reply(`✅ Новый срок по #${shortId(order)}: до ${dueDate.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}. Клиент уведомлён.`);
+});
+
+const stage = new Scenes.Stage([paymentScene, customTipScene, uploadArtScene, uploadSketchScene, dueDateScene]);
 
 // Сессии в Mongo. Пишем в базу только если сессия реально изменилась за апдейт:
 // Telegraf вызывает set после каждого апдейта, даже когда ничего не поменялось.
@@ -412,9 +443,11 @@ const ordersHandler = async (ctx) => {
         if (order.status === 'pending' || order.status === 'waitlist') {
             keyboard.push([Markup.button.callback('❌ ' + ctx.t('cancel'), `client_cancel_${order._id}`)]);
         }
-        const sketchLine = order.status === 'accepted' && order.sketchStatus
+        const sketchLine = (order.status === 'accepted' && order.dueDate
+            ? `\n📅 <b>${t('order_label_due')}:</b> ${formatDueDate(t, order.dueDate)}`
+            : '') + (order.status === 'accepted' && order.sketchStatus
             ? `\n✏️ <b>${t('order_label_sketch')}:</b> ${t(`sketch_status_${order.sketchStatus}`)}`
-            : '';
+            : '');
 
         const dateStr = new Date(order.createdAt).toLocaleDateString(t('date_locale'));
         const descText = order.description ? escapeHtml(order.description) : t('order_no_details');
@@ -609,9 +642,10 @@ bot.action(/^ban_(\d+)_(.+)$/, adminOnly(async (ctx) => {
 
 bot.action(/^confirm_payment_(.+)$/, adminOnly(async (ctx) => {
     // Атомарно: подтверждаем только неоплаченный заказ (защита от двойного нажатия)
+    const dueDate = await dueDateFromNow();
     const order = await Order.findOneAndUpdate(
         { _id: ctx.match[1], status: 'awaiting_payment' },
-        { status: 'accepted' }
+        { status: 'accepted', dueDate, dueReminderSentAt: null, overdueNotifiedAt: null }
     );
     if (!order) return ctx.answerCbQuery('Заказ уже обработан или не ждёт оплату', { show_alert: true });
 
@@ -621,7 +655,8 @@ bot.action(/^confirm_payment_(.+)$/, adminOnly(async (ctx) => {
     try {
         const tClient = await getUserT(order.userId);
         await setActiveChat(order.userId, order.id);
-        await bot.telegram.sendMessage(order.userId, tClient('payment_confirmed'), { parse_mode: 'HTML' });
+        await bot.telegram.sendMessage(order.userId,
+            tClient('payment_confirmed') + '\n\n' + tClient('due_date_info', { date: formatDueDate(tClient, dueDate) }), { parse_mode: 'HTML' });
     } catch (e) {
         console.error(`[Оплата] Не удалось уведомить юзера ${order.userId}:`, e.message);
     }
@@ -744,9 +779,10 @@ bot.on('successful_payment', async (ctx) => {
     } else if (pl.startsWith('payorder_')) {
         const orderId = pl.slice('payorder_'.length);
         // 'expired' тоже принимаем: заказ мог протухнуть в те секунды, пока клиент платил — деньги уже списаны
+        const dueDate = await dueDateFromNow();
         const order = mongoose.isValidObjectId(orderId) ? await Order.findOneAndUpdate(
             { _id: orderId, userId: ctx.from.id, status: { $in: ['awaiting_payment', 'expired'] } },
-            { status: 'accepted', paymentMethod: 'STARS', starsChargeId: payment.telegram_payment_charge_id }
+            { status: 'accepted', paymentMethod: 'STARS', starsChargeId: payment.telegram_payment_charge_id, dueDate, dueReminderSentAt: null, overdueNotifiedAt: null }
         ) : null;
 
         if (!order) {
@@ -758,7 +794,7 @@ bot.on('successful_payment', async (ctx) => {
         }
 
         await setActiveChat(order.userId, order.id);
-        await ctx.reply(ctx.t('stars_success'));
+        await ctx.reply(ctx.t('stars_success') + '\n\n' + ctx.t('due_date_info', { date: formatDueDate(ctx.t, dueDate) }), { parse_mode: 'HTML' });
         await bot.telegram.sendMessage(process.env.ADMIN_ID, `⭐️ <b>ОПЛАТА ЗВЕЗДАМИ!</b>\nЗаказ #${order.id.slice(-6)} (${escapeHtml(order.username)}) автоматически подтвержден (${amt} XTR). Арт в работе.`,
             { parse_mode: 'HTML', ...workKeyboard(order.id, { paidWithStars: true }) }
         );
@@ -917,6 +953,14 @@ bot.on('message', async (ctx, next) => {
     if (ctx.message.text?.startsWith('/')) return next();
     return isAdmin(ctx) ? relayFromAdmin(ctx) : relayFromClient(ctx);
 });
+
+bot.action(/^due_change_(.+)$/, adminOnly(async (ctx) => {
+    const order = mongoose.isValidObjectId(ctx.match[1]) ? await Order.findById(ctx.match[1]) : null;
+    if (!order || order.status !== 'accepted') return ctx.answerCbQuery('Заказ не в работе', { show_alert: true });
+    ctx.answerCbQuery().catch(() => {});
+    ctx.scene.session.currentOrderId = order.id;
+    return ctx.scene.enter('DUE_DATE_SCENE');
+}));
 
 // ==========================================
 // ВОЗВРАТ ЗВЁЗД (Telegram Stars)

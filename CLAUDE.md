@@ -27,9 +27,12 @@
 | `index.js` | Точка входа: проверка env (`validateEnv` — без обязательных переменных не стартует), Mongo, сервер, webhook/polling, фоновые задачи, алерты, корректное завершение по SIGINT/SIGTERM (бот → HTTP → Mongo, через 10 с принудительно) |
 | `alertService.js` | `reportError(where, err)`: лог + алерт художнице в Telegram (одинаковые — раз в 10 мин, всего ≤ 20/час). Подключён к `bot.catch`, `unhandledRejection`, бэкапам, фоновым задачам, потере связи с Mongo |
 | `commissionsService.js` | Режим «коммишки закрыты»: `isCommissionsOpen`, подписка `User.notifyOnOpen`, `notifyOpenSubscribers` (атомарно снимает подписку — без дублей) |
+| `deadlineService.js` | Сроки готовности: `dueDateFromNow` (`work_days`, конец дня), `formatDueDate` на языке клиента, раз в час напоминания художнице «скоро срок» (за сутки) и «срок прошёл» — по одному разу (`dueReminderSentAt`, `overdueNotifiedAt`) |
+| `ratesService.js` | Автокурс USDT: при `auto_usdt_rate` раз в 6 ч курс продажи USD из `api.monobank.ua/bank/currency` → `PriceConfig.rates.uahToUsdt`. Курс вне 10–500 не применяется. Курс звёзд — только вручную |
+| `analyticsService.js` | `computeMetrics` (средний чек, конверсия, доля просрочек/отмен/отказов, чаевые, средняя оценка) и `buildOrdersCsv` («;», BOM, защита от формул в Excel) |
 | `maintenanceService.js` | Раз в сутки удаляет `imageBase64` у закрытых заказов старше 90 дней |
 | `bot.js` | Логика бота: middleware (антиспам → язык → бан), сцены (чек об оплате, свои чаевые, загрузка готового арта), меню, админские и клиентские кнопки, Stars |
-| `server.js` | Express API для Mini App: `/healthz` (200 / 503 без базы — для аптайм-монитора), `/api/prices` (+ `commissionsOpen`), `/api/notify-open`, `/api/order`, `/api/review`, `/api/tip-invoice`, `/api/admin/*` |
+| `server.js` | Express API для Mini App: `/healthz` (200 / 503 без базы — для аптайм-монитора), `/api/prices` (+ `commissionsOpen`), `/api/notify-open`, `/api/order`, `/api/review`, `/api/tip-invoice`, `/api/admin/*` (в т.ч. `/api/admin/export` — CSV всех заказов уходит художнице в чат документом) |
 | `chatService.js` | Анонимная переписка клиент ↔ художница: `relayMessage` (copyMessage, не forward), связка «сообщение у художницы → заказ» (`ChatMessage`) для ответа свайпом, активный диалог (`User.chatOrderId`), `CHAT_STATUSES` |
 | `queueService.js` | Очередь: слоты, `withQueueLock`, продвижение листа ожидания, таймаут неоплаченных, общая логика бана |
 | `priceService.js` | Прайс: расчёт цены, белый список значений формы, отдача в форму, редактирование из админки |
@@ -44,7 +47,7 @@
 | `public/admin.html` | Mini App: админка (заказы, статистика на Chart.js, ЧС, рассылка, настройки) |
 
 ## Настройки (админка → вкладка «Настройки»)
-- `Settings` (`settingsService.js`): `commissions_open` (bool), `max_slots`, `payment_timeout_hours`, `free_revisions`, `payment_card`, `usdt_wallet`, `social_telegram`, `social_instagram`, `reviews_channel_url`, `rules_channel`, `banner_url`. Ссылки принимаются только с `https://`.
+- `Settings` (`settingsService.js`): `commissions_open` (bool), `max_slots`, `payment_timeout_hours`, `work_days`, `free_revisions`, `auto_usdt_rate` (bool), `payment_card`, `usdt_wallet`, `social_telegram`, `social_instagram`, `reviews_channel_url`, `rules_channel`, `banner_url`. Ссылки принимаются только с `https://`.
 - `PriceConfig` (`priceService.js` → `EDITABLE_FIELDS`): цены форматов, покраса и фона, множители персонажей, срочности и курсы.
 - Новая настройка: добавь ключ в `SETTINGS_SCHEMA` и поле в `SETTINGS_SECTIONS` в admin.html.
 - Пустые реквизиты: соответствующий способ оплаты отвечает клиенту «реквизиты не указаны». Пустые соцсети: кнопки не показываются. Пустой `rules_channel`: `/post_rules` не публикует пост, а подсказывает, что заполнить.
@@ -61,6 +64,7 @@
 - Не оплатил за `payment_timeout_hours` и не прислал чек → `expired` (задача раз в 10 минут, `expireUnpaidOrders`). Отклонённый чек перезапускает таймер.
 - Освобождение слота (completed / expired / удаление / бан / рост `max_slots`) → `notifyWaitlistMovement` продвигает очередь, пока есть свободные слоты.
 - Прочие статусы: `declined`, `cancelled_by_client`, `refunded`.
+- **Срок готовности:** при подтверждении оплаты (вручную или Stars) ставится `dueDate` = сегодня + `work_days`, клиенту сообщается дата. Художница меняет срок кнопкой «📅 Изменить срок» (сцена `DUE_DATE_SCENE`, 1–60 дней от сегодня), клиент получает уведомление.
 - **Возврат Stars:** при оплате звёздами сохраняется `starsChargeId`; у художницы кнопка «↩️ Вернуть звёзды» (`refund_ask_` → подтверждение → `refund_yes_`) для `accepted`/`completed`. Статус сначала атомарно ставится `refunded`, при отказе Telegram откатывается. Возврат заказа в работе освобождает слот.
 - **Приём закрыт** (`commissions_open = false`, админка или `/close`): `/api/order` отвечает 403, форма показывает баннер и кнопку «Уведомить меня». Открытие (`/open` или галочка в админке) рассылает уведомление подписчикам.
 - **Удаление данных:** `/delete_my_data` (только без активных заказов) удаляет заказы, связки переписки, сессии и `User`; бан остаётся.
@@ -90,7 +94,7 @@
 - Браузерные проверки Mini App (`miniapp.test.js`, часть `i18n.test.js`) идут в headless Chrome через `puppeteer-core`; Chrome ищется сам или берётся из `CHROME_PATH`, без него эти проверки пропускаются.
 - Антиспам бота режет >5 апдейтов за 3 с: в длинных сценариях сдвигай часы (`Date.now`, см. integration.test.js) или делай паузу.
 - CI: `.github/workflows/test.yml` — lint + тесты на каждый push и PR (Node 24, Chrome из образа ubuntu-latest).
-- Файлы: integration (очередь, гонки, бан, прайс, безопасность API), backup, restore, reminder, i18n (+ страницы на uk), miniapp (CSP, SRI, Chart.js, админка в браузере), chat (переписка и скетч), ops (возврат Stars, приём закрыт, удаление данных, уборка, алерты, /healthz, проверка env).
+- Файлы: integration (очередь, гонки, бан, прайс, безопасность API), backup, restore, reminder, i18n (+ страницы на uk), miniapp (CSP, SRI, Chart.js, админка в браузере), chat (переписка и скетч), insights (сроки, аналитика, CSV, автокурс; Монобанк — подмена `axios.get`), ops (возврат Stars, приём закрыт, удаление данных, уборка, алерты, /healthz, проверка env).
 - Корректное завершение (SIGTERM) тестами не покрыто: на Windows сигнал дочернему процессу не доставить.
 - Внутри Telegram страницы руками не проверялись — только в обычном Chrome с поддельным initData.
 

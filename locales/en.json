@@ -166,5 +166,8 @@
 "delete_data_active": "You have an active order. You can delete your data once it's completed or cancelled.",
 "delete_data_confirm": "🗑 <b>Delete your data?</b>\nYour order history ({count}), related messages and settings will be deleted. This can't be undone.\n\nReviews already published in the channel will stay.",
 "btn_delete_data_yes": "🗑 Yes, delete",
-"delete_data_done": "✅ Your data has been deleted (orders: {count})."
+"delete_data_done": "✅ Your data has been deleted (orders: {count}).",
+"due_date_info": "📅 Estimated completion: <b>by {date}</b>.",
+"due_date_changed": "📅 The completion date for order #{orderId} has changed: <b>by {date}</b>.",
+"order_label_due": "Ready by"
 }

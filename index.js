@@ -68,6 +68,8 @@ const createServer = require('./server');
 const { startAutoBackups } = require('./backupService');
 const { startPaymentExpiryJob } = require('./queueService');
 const { startMaintenanceJobs } = require('./maintenanceService');
+const { startRatesJob } = require('./ratesService');
+const { startDeadlineJob } = require('./deadlineService');
 const { setAlertBot, reportError } = require('./alertService');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -84,6 +86,8 @@ mongoose.connect(process.env.MONGO_URI)
         startAutoBackups(bot);
         startPaymentExpiryJob(bot);
         startMaintenanceJobs();
+        startRatesJob();
+        startDeadlineJob(bot);
     })
     .catch(err => reportError('MongoDB connect', err));
 

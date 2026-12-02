@@ -272,6 +272,11 @@
                 <div class="stat-card"><div class="stat-icon" style="background:rgba(255, 149, 0, 0.1); color:var(--warning);"><i class="fa-solid fa-star"></i></div><span>Stars</span><b id="tot-stars" style="color:var(--warning);">0</b></div>
             </div>
 
+            <h3 style="margin: 0 0 16px; font-size: 18px; font-weight: 800;">Показатели</h3>
+            <div class="stats-grid" id="stats-metrics"></div>
+
+            <button class="btn-primary" id="export-btn" onclick="exportCsv()" style="margin-bottom: 24px;"><i class="fa-solid fa-file-csv"></i> Экспорт всех заказов в CSV</button>
+
             <div class="chart-card">
                 <h3 id="rev-title">Выручка (UAH)</h3>
                 <div class="chart-container">
@@ -559,6 +564,36 @@
             });
         });
 
+        // Карточки показателей. Доли приходят как 0..1 или null (нет данных за период).
+        function renderMetrics(m) {
+            const pct = (v) => (v === null || v === undefined) ? '—' : Math.round(v * 100) + '%';
+            const val = (v, suffix = '') => (v === null || v === undefined) ? '—' : v + suffix;
+            const cards = [
+                ['fa-receipt', 'Средний чек', val(m.avgCheckUah, ' ₴')],
+                ['fa-arrow-trend-up', 'Дошли до оплаты', pct(m.conversion)],
+                ['fa-hourglass-end', 'Не оплатили вовремя', pct(m.expiredShare)],
+                ['fa-user-xmark', 'Отменили сами', pct(m.cancelledShare)],
+                ['fa-star', 'Средняя оценка', val(m.avgRating)],
+                ['fa-gift', 'Чаевые', val(m.tipsStars, ' ⭐️')]
+            ];
+            document.getElementById('stats-metrics').innerHTML = cards.map(([icon, label, value]) =>
+                `<div class="stat-card"><div class="stat-icon"><i class="fa-solid ${icon}"></i></div><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join('');
+        }
+
+        async function exportCsv() {
+            tg.HapticFeedback.impactOccurred('medium');
+            const btn = document.getElementById('export-btn');
+            btn.disabled = true;
+            try {
+                const res = await apiRequest('/api/admin/export');
+                tg.showAlert(`✅ Файл (${res.count} заказов) отправлен вам в чат с ботом`);
+            } catch (e) {
+                tg.showAlert('❌ ' + e.message);
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
         async function loadStatistics() {
             try {
                 const data = await apiRequest('/api/admin/statistics', { period: currentStatPeriod });
@@ -567,6 +602,7 @@
                 document.getElementById('tot-uah').innerText = data.totals.totalUah;
                 document.getElementById('tot-usdt').innerText = data.totals.totalUsdt.toFixed(1);
                 document.getElementById('tot-stars').innerText = data.totals.totalStars;
+                renderMetrics(data.metrics);
 
                 const primaryColor = isDarkTheme ? '#0A84FF' : '#007AFF';
                 const successColor = isDarkTheme ? '#32D74B' : '#34C759';
@@ -682,6 +718,7 @@
                 <div class="detail-row"><span>Клиент</span> <b>${esc(o.username)}</b> (ID: ${esc(o.userId)})</div>
                 <div class="detail-row"><span>Статус</span> ${esc(status.text)}</div>
                 <div class="detail-row"><span>Срочность</span> ${o.isUrgent ? '<b style="color:var(--warning)">⚡️ Да (Вне очереди)</b>' : 'Обычная'}</div>
+                ${o.dueDate ? `<div class="detail-row"><span>Срок</span> до ${esc(new Date(o.dueDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }))}</div>` : ''}
                 ${o.sketchStatus ? `<div class="detail-row"><span>Скетч</span> ${esc(SKETCH_STATUS[o.sketchStatus] || o.sketchStatus)} · правок: ${esc(o.sketchRevisions || 0)}</div>` : ''}
                 <div class="detail-row"><span>ТЗ / Описание</span> ${o.description ? esc(o.description) : '<i>Нет описания</i>'}</div>
             `;
@@ -800,6 +837,8 @@
                   hint: 'Сверх лимита заказы попадают в лист ожидания' },
                 { source: 'settings', key: 'payment_timeout_hours', label: 'Часов на оплату', type: 'number', step: 1,
                   hint: 'Потом заказ снимается, место уходит следующему' },
+                { source: 'settings', key: 'work_days', label: 'Дней на работу', type: 'number', step: 1,
+                  hint: 'Срок готовности после оплаты, его видит клиент. По заказу можно изменить кнопкой в боте' },
                 { source: 'settings', key: 'free_revisions', label: 'Бесплатных правок скетча', type: 'number', step: 1,
                   hint: 'Дальше правки обсуждаются отдельно' }
             ]},
@@ -818,6 +857,8 @@
                 { source: 'prices', key: 'charactersMultiplier.3', label: '×, 3 персонажа', type: 'number', step: 0.1 },
                 { source: 'prices', key: 'urgentMultiplier', label: '×, срочный заказ', type: 'number', step: 0.05,
                   hint: '1.5 = +50%' },
+                { source: 'settings', key: 'auto_usdt_rate', label: 'Курс USDT автоматически (Монобанк)', type: 'checkbox',
+                  hint: 'Раз в 6 часов берёт курс продажи доллара у Монобанка и пишет его в поле ниже' },
                 { source: 'prices', key: 'rates.uahToUsdt', label: 'Гривен за 1 USDT', type: 'number', step: 0.01 },
                 { source: 'prices', key: 'rates.starToUah', label: 'Гривен за 1 ⭐️', type: 'number', step: 0.01,
                   hint: 'Цена в звёздах = гривны ÷ это число' }

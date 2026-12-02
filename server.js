@@ -12,11 +12,13 @@ const mongoose = require('mongoose');
 const {
     calculateOrderPrice, isValidOrderOptions, getPublicPrices, getEditablePrices, normalizePriceUpdates, updatePriceConfig
 } = require('./priceService');
-const { getSettings, normalizeSettings, updateSettings } = require('./settingsService');
+const { getSettings, getSetting, normalizeSettings, updateSettings } = require('./settingsService');
 const { notifyWaitlistMovement, declineUnpaidOrdersOf, ACTIVE_STATUSES } = require('./queueService');
 const { getUserT, escapeHtml, normalizeLang } = require('./i18n');
 const { isCommissionsOpen, subscribeToOpening, notifyOpenSubscribers } = require('./commissionsService');
 const { reportError } = require('./alertService');
+const { computeMetrics, buildOrdersCsv } = require('./analyticsService');
+const { updateUsdtRate } = require('./ratesService');
 const Order = require('./models/Order');
 const BannedUser = require('./models/BannedUser');
 
@@ -493,7 +495,7 @@ ${tipSection}
                 dateQuery = { createdAt: { $gte: startDate } };
             }
 
-            const allOrders = await Order.find(dateQuery, 'status format priceUah price createdAt').lean();
+            const allOrders = await Order.find(dateQuery, 'status format priceUah price createdAt tipAmount rating').lean();
 
             const statusCounts = {};
             const formatCounts = {};
@@ -535,7 +537,8 @@ ${tipSection}
                 statusCounts,
                 formatCounts,
                 revenueByDate,
-                dates: datesLabel
+                dates: datesLabel,
+                metrics: computeMetrics(allOrders)
             });
         } catch (error) {
             console.error('[API /api/admin/statistics] ОШИБКА:', error);
@@ -616,6 +619,21 @@ ${tipSection}
         }
     });
 
+    // Все заказы в CSV — файл приходит художнице в чат с ботом (из Mini App скачать файл надёжно нельзя)
+    app.post('/api/admin/export', checkAdmin, async (req, res) => {
+        try {
+            const orders = await Order.find().select('-imageBase64').sort({ createdAt: -1 }).lean();
+            const date = new Date().toISOString().slice(0, 10);
+            await bot.telegram.sendDocument(process.env.ADMIN_ID,
+                { source: Buffer.from(buildOrdersCsv(orders), 'utf-8'), filename: `orders_${date}.csv` },
+                { caption: `📊 Экспорт заказов: ${orders.length} шт. (${date})` });
+            res.json({ success: true, count: orders.length });
+        } catch (error) {
+            reportError('API /api/admin/export', error);
+            res.status(500).send('Не удалось отправить файл. Попробуйте позже');
+        }
+    });
+
     app.post('/api/admin/settings', checkAdmin, async (req, res) => {
         try {
             res.json({ settings: await getSettings(), prices: await getEditablePrices() });
@@ -637,11 +655,14 @@ ${tipSection}
                 return res.status(400).send(validationError.message);
             }
             const wasOpen = await isCommissionsOpen();
+            const wasAutoRate = await getSetting('auto_usdt_rate');
             if (prices) await updatePriceConfig(prices);
             if (settings) await updateSettings(settings);
             res.json({ success: true });
             // Открыли приём заказов — уведомляем подписавшихся
             if (!wasOpen && await isCommissionsOpen()) await notifyOpenSubscribers(bot);
+            // Включили автокурс — сразу подтягиваем курс, не дожидаясь планового обновления
+            if (!wasAutoRate && await getSetting('auto_usdt_rate')) await updateUsdtRate().catch(e => reportError('Автокурс USDT', e));
             // Могли увеличить число слотов — сразу двигаем очередь
             if (settings && 'max_slots' in settings) await notifyWaitlistMovement(bot);
         } catch (error) {

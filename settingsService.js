@@ -6,6 +6,8 @@ const SETTINGS_SCHEMA = {
     commissions_open:      { type: 'bool', default: true },                // принимаются ли новые заказы
     max_slots:             { type: 'int', min: 1, max: 50, default: 3 },
     payment_timeout_hours: { type: 'int', min: 1, max: 720, default: 48 },
+    work_days:             { type: 'int', min: 1, max: 60, default: 7 },     // срок работы после оплаты, дней
+    auto_usdt_rate:        { type: 'bool', default: false },               // курс USDT по Монобанку
     free_revisions:        { type: 'int', min: 0, max: 10, default: 3 },   // бесплатных правок скетча
     payment_card:          { type: 'string', max: 64, default: '' },   // номер карты для UAH
     usdt_wallet:           { type: 'string', max: 128, default: '' },  // кошелёк USDT TRC-20
