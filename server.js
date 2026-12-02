@@ -3,7 +3,6 @@ const { Markup } = require('telegraf');
 const axios = require('axios');
 const FormData = require('form-data');
 const path = require('path');
-const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const crypto = require('crypto');
@@ -75,8 +74,33 @@ module.exports = function createServer(bot) {
     const app = express();
 
     app.set('trust proxy', 1);
-    app.use(helmet({ contentSecurityPolicy: false }));
-    app.use(cors());
+    // CSP для Mini App. Скрипты на страницах inline (и onclick=…), поэтому 'unsafe-inline' нужен,
+    // но политика всё равно режет главное при XSS: загрузку чужих скриптов и отправку данных
+    // на сторонние адреса (connect-src / img-src / form-action).
+    // Новый внешний ресурс на странице — добавь его домен сюда, иначе браузер его заблокирует.
+    app.use(helmet({
+        contentSecurityPolicy: {
+            useDefaults: false,
+            directives: {
+                defaultSrc: ["'self'"],
+                scriptSrc: ["'self'", "'unsafe-inline'", 'https://telegram.org', 'https://cdn.jsdelivr.net'],
+                scriptSrcAttr: ["'unsafe-inline'"],
+                styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://cdnjs.cloudflare.com'],
+                fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com', 'https://cdnjs.cloudflare.com'],
+                imgSrc: ["'self'", 'data:', 'blob:', 'https://i.ibb.co'],
+                connectSrc: ["'self'"],
+                objectSrc: ["'none'"],
+                baseUri: ["'self'"],
+                formAction: ["'self'"],
+                // Telegram Web (браузерная версия) открывает Mini App в iframe
+                frameAncestors: ["'self'", 'https://web.telegram.org', 'https://webk.telegram.org', 'https://webz.telegram.org']
+            }
+        },
+        // X-Frame-Options: SAMEORIGIN (дефолт helmet) не дал бы открыть Mini App в Telegram Web —
+        // встраивание регулирует frame-ancestors выше
+        frameguard: false
+    }));
+    // CORS не подключаем: Mini App и API живут на одном домене, чужим сайтам доступ к API не нужен
     app.use(express.static('public'));
     app.use(express.json({ limit: '10mb' }));
 
@@ -100,11 +124,35 @@ module.exports = function createServer(bot) {
         }
     });
 
+    // NSFW-проверка референса через Sightengine: 'safe' | 'unsafe' | 'unchecked' (ключи не заданы или сервис недоступен)
+    async function checkReferenceSafety(imageBuffer) {
+        if (!process.env.SIGHTENGINE_USER || !process.env.SIGHTENGINE_SECRET) return 'unchecked';
+
+        const form = new FormData();
+        form.append('media', imageBuffer, { filename: 'reference.jpg' });
+        form.append('models', 'nudity,gore');
+        form.append('api_user', process.env.SIGHTENGINE_USER);
+        form.append('api_secret', process.env.SIGHTENGINE_SECRET);
+
+        try {
+            const response = await axios.post('https://api.sightengine.com/1.0/check.json', form, { headers: form.getHeaders(), timeout: 15000 });
+            if (response.data.status !== 'success') {
+                console.error('⚠️ [Sightengine API] Проверка не выполнена:', response.data.error || response.data);
+                return 'unchecked';
+            }
+            return (response.data.nudity.safe < 0.5 || response.data.gore.prob > 0.5) ? 'unsafe' : 'safe';
+        } catch (err) {
+            console.error('⚠️ [Sightengine API] Ошибка проверки фото:', err.response ? err.response.data : err.message);
+            return 'unchecked';
+        }
+    }
+
     // Уведомление админу о новом заказе. Возвращает file_id референса (если был), иначе null.
-    async function notifyAdminAboutOrder(order, imageBuffer) {
+    async function notifyAdminAboutOrder(order, imageBuffer, referenceUnchecked = false) {
         const urgentText = order.isUrgent ? `\n🚨 <b>СРОЧНЫЙ ЗАКАЗ (ВНЕ ОЧЕРЕДИ)</b> 🚨` : '';
+        const uncheckedText = referenceUnchecked ? `\n⚠️ <i>Референс не проверен NSFW-фильтром (сервис недоступен) — открывай осторожно</i>` : '';
         const adminText =
-            `🚨 <b>НОВЫЙ ЗАКАЗ!</b>${urgentText}\n` +
+            `🚨 <b>НОВЫЙ ЗАКАЗ!</b>${urgentText}${uncheckedText}\n` +
             `👤 Клиент: ${escapeHtml(order.username)}\n` +
             `📐 Формат: ${escapeHtml(order.format)}\n` +
             `🎨 Цвет: ${escapeHtml(order.color)}\n` +
@@ -168,22 +216,9 @@ module.exports = function createServer(bot) {
             const prices = await calculateOrderPrice({ format, color, characters, background, isUrgent });
 
             const imageBuffer = req.file ? req.file.buffer : null;
-            if (imageBuffer) {
-                const form = new FormData();
-                form.append('media', imageBuffer, { filename: 'reference.jpg' });
-                form.append('models', 'nudity,gore');
-                form.append('api_user', process.env.SIGHTENGINE_USER);
-                form.append('api_secret', process.env.SIGHTENGINE_SECRET);
-
-                try {
-                    const response = await axios.post('https://api.sightengine.com/1.0/check.json', form, { headers: form.getHeaders() });
-                    if (response.data.status === 'success' && (response.data.nudity.safe < 0.5 || response.data.gore.prob > 0.5)) {
-                        return res.status(400).send(tClient('msg_nsfw'));
-                    }
-                } catch (err) {
-                    console.error("⚠️ [Sightengine API] Ошибка проверки фото:", err.response ? err.response.data : err.message);
-                }
-            }
+            const safety = imageBuffer ? await checkReferenceSafety(imageBuffer) : 'safe';
+            if (safety === 'unsafe') return res.status(400).send(tClient('msg_nsfw'));
+            // 'unchecked' (сервис недоступен) — заказ принимаем, но художница увидит пометку в уведомлении
 
             const newOrder = await Order.create({
                 userId: user.id,
@@ -199,7 +234,7 @@ module.exports = function createServer(bot) {
 
             // Если художница не получила заявку, заказ не должен висеть «на рассмотрении» и блокировать клиента
             try {
-                const referenceFileId = await notifyAdminAboutOrder(newOrder, imageBuffer);
+                const referenceFileId = await notifyAdminAboutOrder(newOrder, imageBuffer, safety === 'unchecked');
                 if (referenceFileId) await Order.updateOne({ _id: newOrder._id }, { referenceFileId });
             } catch (notifyError) {
                 console.error('[API /api/order] Не удалось уведомить админа, заказ откатывается:', notifyError.message);
