@@ -27,20 +27,21 @@
 | `index.js` | Точка входа: Mongo, сервер, webhook/polling, автобэкапы, задача таймаута оплаты, `unhandledRejection` |
 | `bot.js` | Логика бота: middleware (антиспам → язык → бан), сцены (чек об оплате, свои чаевые, загрузка готового арта), меню, админские и клиентские кнопки, Stars |
 | `server.js` | Express API для Mini App: `/api/prices`, `/api/order`, `/api/review`, `/api/tip-invoice`, `/api/admin/*` |
+| `chatService.js` | Анонимная переписка клиент ↔ художница: `relayMessage` (copyMessage, не forward), связка «сообщение у художницы → заказ» (`ChatMessage`) для ответа свайпом, активный диалог (`User.chatOrderId`), `CHAT_STATUSES` |
 | `queueService.js` | Очередь: слоты, `withQueueLock`, продвижение листа ожидания, таймаут неоплаченных, общая логика бана |
 | `priceService.js` | Прайс: расчёт цены, белый список значений формы, отдача в форму, редактирование из админки |
 | `settingsService.js` | Настройки key/value (`SETTINGS_SCHEMA`) с валидацией |
 | `i18n.js` | `makeT`, `getUserT`, `escapeHtml`, определение языка — общие для бота и сервера |
 | `backupService.js` | Раз в час проверяет, прошли ли сутки с последнего успешного бэкапа (`Settings.last_backup_at`, служебный ключ). Если прошли — отправляет JSON-дамп (заказы без картинок, баны, настройки, прайс) в `BACKUP_CHANNEL_ID`. Перезапуски не плодят дублей; неудачная отправка повторяется через час. Без `BACKUP_CHANNEL_ID` выключен. Формат (version 2): orders, bans, users, settings, priceConfig |
 | `scripts/restore-backup.js` | Восстановление из JSON-бэкапа: `node scripts/restore-backup.js file.json [--env .env.dev] [--dry-run] [--wipe] [--yes]`. Проверяет схему, в непустую базу без `--wipe` не пишет, для `--wipe` просит ввести имя базы, в конце сверяет количество документов. Проверять бэкапы — восстановлением в dev-базу |
-| `models/` | `Order`, `User` (язык), `BannedUser`, `Settings`, `Session` (сессии Telegraf), `PriceConfig` (один документ) |
+| `models/` | `Order`, `User` (язык), `BannedUser`, `Settings`, `Session` (сессии Telegraf), `PriceConfig` (один документ), `ChatMessage` (связки для ответов свайпом, TTL 90 дней) |
 | `locales/ru.json`, `uk.json`, `en.json` | Тексты; **HTML-разметка** (`<b>`, `<code>`), плейсхолдеры `{name}` |
 | `public/index.html` | Mini App: форма заказа (цены берёт из `/api/prices`) |
 | `public/review.html` | Mini App: отзыв + чаевые Stars (`?orderId=&lang=`) |
 | `public/admin.html` | Mini App: админка (заказы, статистика на Chart.js, ЧС, рассылка, настройки) |
 
 ## Настройки (админка → вкладка «Настройки»)
-- `Settings` (`settingsService.js`): `max_slots`, `payment_timeout_hours`, `payment_card`, `usdt_wallet`, `social_telegram`, `social_instagram`, `reviews_channel_url`, `rules_channel`, `banner_url`. Ссылки принимаются только с `https://`.
+- `Settings` (`settingsService.js`): `max_slots`, `payment_timeout_hours`, `free_revisions`, `payment_card`, `usdt_wallet`, `social_telegram`, `social_instagram`, `reviews_channel_url`, `rules_channel`, `banner_url`. Ссылки принимаются только с `https://`.
 - `PriceConfig` (`priceService.js` → `EDITABLE_FIELDS`): цены форматов, покраса и фона, множители персонажей, срочности и курсы.
 - Новая настройка: добавь ключ в `SETTINGS_SCHEMA` и поле в `SETTINGS_SECTIONS` в admin.html.
 - Пустые реквизиты: соответствующий способ оплаты отвечает клиенту «реквизиты не указаны». Пустые соцсети: кнопки не показываются. Пустой `rules_channel`: `/post_rules` не публикует пост, а подсказывает, что заполнить.
@@ -49,7 +50,9 @@
 ## Жизненный цикл заказа (`Order.status`)
 `pending` → (админ: accept) → `awaiting_payment` (+ `paymentDeadline`) или `waitlist`, если слоты заняты (срочные обходят лимит)
 → клиент платит: UAH/USDT (скрин чека → `receiptSentAt`, `paymentMethod` → админ подтверждает) или Stars (автоматически)
-→ `accepted` → «Арт готов» + фото → `completed` → клиенту уходит кнопка review.html.
+→ `accepted` → скетч → «Арт готов» + фото → `completed` → клиенту уходит кнопка review.html.
+- **Скетч** (в `accepted`): художница жмёт «✏️ Отправить скетч» (сцена `UPLOAD_SKETCH_SCENE`) → клиенту фото с кнопками `sketch_ok_` / `sketch_fix_`. Поля заказа: `sketchStatus` (`sent` → `approved` | `revision_requested`), `sketchRevisions`, `sketchFileId`. Бесплатных правок — `free_revisions` (по умолчанию 3); дальше правки не запрещены, но художница видит предупреждение о доплате, клиент — что они обсуждаются отдельно. «Арт готов» не требует утверждённого скетча.
+- **Переписка** (статусы `pending`, `waitlist`, `awaiting_payment`, `accepted`): всё, что клиент пишет боту вне сцен и команд, копируется художнице с заголовком «#заказ · ник» и кнопкой «↩️ Ответить». Художница отвечает свайпом на это сообщение или выбирает клиента кнопкой «💬 Написать клиенту» / «↩️ Ответить» (дальше все её сообщения уходят ему, `/endchat` — выйти). Клиент видит «💬 Художница · заказ #…», её аккаунт не раскрывается. Обработчик `bot.on('message')` стоит **последним** — новые команды и кнопки меню регистрируй выше него.
 - Слоты занимают `ACTIVE_STATUSES` = `accepted`, `awaiting_payment`.
 - За 6 ч до конца срока (но не раньше последней четверти срока) клиенту уходит напоминание с кнопками оплаты (`remindUnpaidOrders`, метка `paymentReminderSentAt` сбрасывается при каждом новом дедлайне).
 - Не оплатил за `payment_timeout_hours` и не прислал чек → `expired` (задача раз в 10 минут, `expireUnpaidOrders`). Отклонённый чек перезапускает таймер.

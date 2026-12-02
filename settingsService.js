@@ -5,6 +5,7 @@ const Settings = require('./models/Settings');
 const SETTINGS_SCHEMA = {
     max_slots:             { type: 'int', min: 1, max: 50, default: 3 },
     payment_timeout_hours: { type: 'int', min: 1, max: 720, default: 48 },
+    free_revisions:        { type: 'int', min: 0, max: 10, default: 3 },   // бесплатных правок скетча
     payment_card:          { type: 'string', max: 64, default: '' },   // номер карты для UAH
     usdt_wallet:           { type: 'string', max: 128, default: '' },  // кошелёк USDT TRC-20
     social_telegram:       { type: 'url', default: '' },

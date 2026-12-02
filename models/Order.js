@@ -25,6 +25,11 @@ const orderSchema = new mongoose.Schema({
     // Когда отправили напоминание «срок оплаты скоро истечёт» (сбрасывается при каждом новом дедлайне)
     paymentReminderSentAt: { type: Date, default: null },
     isUrgent: { type: Boolean, default: false },
+    // Этап скетча: художница присылает скетч, клиент одобряет или просит правки
+    sketchFileId: { type: String, default: null },
+    sketchStatus: { type: String, default: null },      // null | 'sent' | 'revision_requested' | 'approved'
+    sketchSentAt: { type: Date, default: null },
+    sketchRevisions: { type: Number, default: 0 },      // сколько раз клиент просил правки
     finalImageFileId: { type: String, default: null },
     rating: { type: Number, default: 0 },
     reviewText: { type: String, default: '' },

@@ -205,7 +205,7 @@ function initData(user) {
 
     // ---------- 8. i18n ----------
     const t = makeT('ru');
-    check('t() заменяет все вхождения плейсхолдера', !t('help_text', { slots: 3, hours: 48 }).includes('{'));
+    check('t() заменяет все вхождения плейсхолдера', !t('help_text', { slots: 3, hours: 48, revisions: 3 }).includes('{'));
 
     // ---------- 9. Админка: dashboard и референсы ----------
     const legacy = await Order.create({ userId: 209, username: 'old', status: 'completed', imageBase64: 'data:image/png;base64,' + Buffer.from('PNGDATA').toString('base64') });

@@ -11,6 +11,10 @@ const {
     withQueueLock, countActiveOrders, paymentDeadlineFromNow, buildPaymentRequest, notifyWaitlistMovement,
     declineUnpaidOrdersOf
 } = require('./queueService');
+const {
+    CHAT_STATUSES, shortId, messageKind, relayMessage, rememberAdminMessages, findOrderByAdminMessage,
+    setActiveChat, getActiveChat, adminReplyKeyboard, adminHeader, sendAdminOrderMessage, markDelivered
+} = require('./chatService');
 
 const bot = new Telegraf(process.env.BOT_TOKEN);
 
@@ -203,7 +207,58 @@ uploadArtScene.on('photo', async (ctx) => {
     await notifyWaitlistMovement(bot);
 });
 
-const stage = new Scenes.Stage([paymentScene, customTipScene, uploadArtScene]);
+// Клавиатура художницы для заказа в работе: скетч → переписка → готовый арт
+function workKeyboard(orderId) {
+    return Markup.inlineKeyboard([
+        [Markup.button.callback('✏️ Отправить скетч', `sketch_upload_${orderId}`)],
+        [Markup.button.callback('💬 Написать клиенту', `chat_reply_${orderId}`)],
+        [Markup.button.callback('🏁 Арт готов!', `finish_${orderId}`)]
+    ]);
+}
+
+// Текст «сколько бесплатных правок осталось» для подписи к скетчу
+async function revisionsNote(t, order) {
+    const total = await getSetting('free_revisions');
+    const left = Math.max(0, total - (order.sketchRevisions || 0));
+    return left > 0 ? t('sketch_revisions_left', { left, total }) : t('sketch_revisions_none');
+}
+
+const uploadSketchScene = new Scenes.BaseScene('UPLOAD_SKETCH_SCENE');
+uploadSketchScene.enter((ctx) => ctx.reply('✏️ Отправьте скетч (ФОТО) — он уйдёт клиенту на согласование:', Markup.inlineKeyboard([[Markup.button.callback('❌ Отмена', 'cancel_sketch')]])));
+uploadSketchScene.action('cancel_sketch', (ctx) => { ctx.answerCbQuery().catch(() => {}); ctx.reply('Отправка скетча отменена.'); return ctx.scene.leave(); });
+uploadSketchScene.on('photo', async (ctx) => {
+    if (!isAdmin(ctx)) return ctx.scene.leave();
+    const orderId = ctx.scene.session.currentOrderId;
+    const photoId = ctx.message.photo[ctx.message.photo.length - 1].file_id;
+
+    const order = mongoose.isValidObjectId(orderId) ? await Order.findOneAndUpdate(
+        { _id: orderId, status: 'accepted' },
+        { sketchFileId: photoId, sketchStatus: 'sent', sketchSentAt: new Date() },
+        { returnDocument: 'after' }
+    ) : null;
+    await ctx.scene.leave();
+    if (!order) return ctx.reply('⚠️ Заказ не найден или уже не в работе.');
+
+    const tClient = await getUserT(order.userId);
+    try {
+        await bot.telegram.sendPhoto(order.userId, photoId, {
+            caption: tClient('sketch_sent', { orderId: shortId(order), revisionsNote: await revisionsNote(tClient, order) }),
+            parse_mode: 'HTML',
+            ...Markup.inlineKeyboard([
+                [Markup.button.callback(tClient('btn_sketch_approve'), `sketch_ok_${order.id}`)],
+                [Markup.button.callback(tClient('btn_sketch_fix'), `sketch_fix_${order.id}`)]
+            ])
+        });
+    } catch (e) {
+        console.error(`[Скетч] Не удалось отправить клиенту ${order.userId}:`, e.message);
+        return ctx.reply('❌ Не удалось отправить скетч клиенту (возможно, он заблокировал бота).');
+    }
+    // Ответ клиента (правки) должен прийти именно по этому заказу
+    await setActiveChat(order.userId, order.id);
+    await ctx.reply(`✅ Скетч отправлен клиенту ${escapeHtml(order.username)} (#${shortId(order)}). Жду ответа.`, { parse_mode: 'HTML' });
+});
+
+const stage = new Scenes.Stage([paymentScene, customTipScene, uploadArtScene, uploadSketchScene]);
 
 // Сессии в Mongo. Пишем в базу только если сессия реально изменилась за апдейт:
 // Telegraf вызывает set после каждого апдейта, даже когда ничего не поменялось.
@@ -281,7 +336,7 @@ bot.action(/^setlang_(.+)$/, async (ctx) => {
 
 const helpHandler = async (ctx) => {
     const s = await getSettings();
-    await ctx.reply(ctx.t('help_text', { slots: s.max_slots, hours: s.payment_timeout_hours }), { parse_mode: 'HTML' });
+    await ctx.reply(ctx.t('help_text', { slots: s.max_slots, hours: s.payment_timeout_hours, revisions: s.free_revisions }), { parse_mode: 'HTML' });
 };
 
 const socialsHandler = async (ctx) => {
@@ -345,9 +400,15 @@ const ordersHandler = async (ctx) => {
         const statusText = ctx.t(statusKey) !== statusKey ? ctx.t(statusKey) : order.status;
 
         const keyboard = [];
+        if (CHAT_STATUSES.includes(order.status)) {
+            keyboard.push([Markup.button.callback(t('btn_chat'), `chat_open_${order._id}`)]);
+        }
         if (order.status === 'pending' || order.status === 'waitlist') {
             keyboard.push([Markup.button.callback('❌ ' + ctx.t('cancel'), `client_cancel_${order._id}`)]);
         }
+        const sketchLine = order.status === 'accepted' && order.sketchStatus
+            ? `\n✏️ <b>${t('order_label_sketch')}:</b> ${t(`sketch_status_${order.sketchStatus}`)}`
+            : '';
 
         const dateStr = new Date(order.createdAt).toLocaleDateString(t('date_locale'));
         const descText = order.description ? escapeHtml(order.description) : t('order_no_details');
@@ -359,7 +420,7 @@ const ordersHandler = async (ctx) => {
             `💰 <b>${t('order_label_price')}:</b> ${order.priceUah || order.price} ${t('order_currency')}\n` +
             `📅 <b>${t('order_label_date')}:</b> ${dateStr}\n` +
             `📝 <b>${t('order_label_details')}:</b> ${descText}\n\n` +
-            `📌 <b>${t('order_label_status')}:</b> ${statusText}`;
+            `📌 <b>${t('order_label_status')}:</b> ${statusText}` + sketchLine;
 
         const extra = { parse_mode: 'HTML', ...Markup.inlineKeyboard(keyboard) };
         // Подпись к фото ограничена 1024 символами, длинное ТЗ отправляем текстом
@@ -420,7 +481,8 @@ bot.command('post_rules', async (ctx) => {
         `– Фурри\n` +
         `– Детализированные фоны\n\n` +
         `<code>✅ ПРОЦЕСС И ПРАВКИ:</code>\n` +
-        `– <b>На этапе скетча правки бесплатны.</b> Вы можете просить изменить позу, детали или эмоцию\n` +
+        `– Сначала бот пришлёт вам <b>скетч на согласование</b>. На этом этапе <b>до ${s.free_revisions} правок бесплатно</b>: можно попросить изменить позу, детали или эмоцию\n` +
+        `– Всё общение по заказу идёт прямо в боте\n` +
         `– После утверждения скетча и перехода к покрасу крупные правки не вносятся (или оплачиваются отдельно)\n\n` +
         `<code>⏳ СРОКИ И ОЧЕРЕДЬ:</code>\n` +
         `– Стандартное выполнение: <b>1-7 дней</b> (зависит от сложности)\n` +
@@ -549,9 +611,10 @@ bot.action(/^confirm_payment_(.+)$/, adminOnly(async (ctx) => {
 
     ctx.answerCbQuery('Оплата подтверждена').catch(() => {});
     await editMessageSafe(ctx, '\n\n<b>[ ОПЛАТА ПОДТВЕРЖДЕНА ✅ ]</b>');
-    await ctx.telegram.sendMessage(process.env.ADMIN_ID, `Арт в работе! (${escapeHtml(order.username)})`, { parse_mode: 'HTML', ...Markup.inlineKeyboard([[Markup.button.callback('🏁 Арт готов!', `finish_${order.id}`)]]) });
+    await ctx.telegram.sendMessage(process.env.ADMIN_ID, `🎨 Арт в работе! ${escapeHtml(order.username)} · #${shortId(order)}`, { parse_mode: 'HTML', ...workKeyboard(order.id) });
     try {
         const tClient = await getUserT(order.userId);
+        await setActiveChat(order.userId, order.id);
         await bot.telegram.sendMessage(order.userId, tClient('payment_confirmed'), { parse_mode: 'HTML' });
     } catch (e) {
         console.error(`[Оплата] Не удалось уведомить юзера ${order.userId}:`, e.message);
@@ -688,11 +751,165 @@ bot.on('successful_payment', async (ctx) => {
             return;
         }
 
+        await setActiveChat(order.userId, order.id);
         await ctx.reply(ctx.t('stars_success'));
-        await bot.telegram.sendMessage(process.env.ADMIN_ID, `⭐️ <b>ОПЛАТА ЗВЕЗДАМИ!</b>\nЗаказ #${order.id.slice(-6)} автоматически подтвержден (${amt} XTR).`,
-            { parse_mode: 'HTML', ...Markup.inlineKeyboard([[Markup.button.callback('🏁 Арт готов!', `finish_${order.id}`)]]) }
+        await bot.telegram.sendMessage(process.env.ADMIN_ID, `⭐️ <b>ОПЛАТА ЗВЕЗДАМИ!</b>\nЗаказ #${order.id.slice(-6)} (${escapeHtml(order.username)}) автоматически подтвержден (${amt} XTR). Арт в работе.`,
+            { parse_mode: 'HTML', ...workKeyboard(order.id) }
         );
     }
+});
+
+// ==========================================
+// СКЕТЧ (клиент одобряет или просит правки)
+// ==========================================
+bot.action(/^sketch_upload_(.+)$/, adminOnly(async (ctx) => {
+    const order = mongoose.isValidObjectId(ctx.match[1]) ? await Order.findById(ctx.match[1]) : null;
+    if (!order || order.status !== 'accepted') return ctx.answerCbQuery('Заказ не в работе', { show_alert: true });
+    ctx.answerCbQuery().catch(() => {});
+    ctx.scene.session.currentOrderId = order.id;
+    return ctx.scene.enter('UPLOAD_SKETCH_SCENE');
+}));
+
+bot.action(/^sketch_ok_(.+)$/, async (ctx) => {
+    const own = await findOwnOrder(ctx, ctx.match[1], ['accepted']);
+    // Атомарно: одобрить можно только скетч, который ждёт ответа (защита от двойного нажатия)
+    const order = own && await Order.findOneAndUpdate(
+        { _id: own._id, status: 'accepted', sketchStatus: 'sent' },
+        { sketchStatus: 'approved' },
+        { returnDocument: 'after' }
+    );
+    if (!order) return ctx.answerCbQuery(ctx.t('cancelled'));
+
+    ctx.answerCbQuery().catch(() => {});
+    await ctx.editMessageReplyMarkup({ inline_keyboard: [] }).catch(() => {});
+    await ctx.reply(ctx.t('sketch_approved'));
+    await sendAdminOrderMessage(bot.telegram, order, `✅ <b>Скетч одобрен</b> · #${shortId(order)} · ${escapeHtml(order.username)}\nМожно переходить к покрасу 🎨`);
+});
+
+bot.action(/^sketch_fix_(.+)$/, async (ctx) => {
+    const own = await findOwnOrder(ctx, ctx.match[1], ['accepted']);
+    const order = own && await Order.findOneAndUpdate(
+        { _id: own._id, status: 'accepted', sketchStatus: 'sent' },
+        { sketchStatus: 'revision_requested', $inc: { sketchRevisions: 1 } },
+        { returnDocument: 'after' }
+    );
+    if (!order) return ctx.answerCbQuery(ctx.t('cancelled'));
+
+    const free = await getSetting('free_revisions');
+    const paid = order.sketchRevisions > free;
+    ctx.answerCbQuery().catch(() => {});
+    await ctx.editMessageReplyMarkup({ inline_keyboard: [] }).catch(() => {});
+    // Следующее сообщение клиента (описание правок) уйдёт художнице по этому заказу
+    await setActiveChat(ctx.from.id, order.id);
+    await ctx.reply(ctx.t(paid ? 'sketch_fix_paid' : 'sketch_fix_ask'));
+
+    const counter = paid
+        ? `⚠️ Бесплатные правки исчерпаны: это ${order.sketchRevisions}-я (бесплатных ${free}) — обсудите доплату`
+        : `Правка ${order.sketchRevisions} из ${free} бесплатных`;
+    await sendAdminOrderMessage(bot.telegram, order,
+        `✏️ <b>Клиент просит правки скетча</b> · #${shortId(order)} · ${escapeHtml(order.username)}\n${counter}\nОписание придёт следующим сообщением. Новый скетч — кнопкой «✏️ Отправить скетч».`);
+});
+
+// ==========================================
+// ПЕРЕПИСКА КЛИЕНТ ↔ ХУДОЖНИЦА (анонимно, через бота)
+// ==========================================
+const clientChatKeyboard = (t) => Markup.inlineKeyboard([[Markup.button.callback(t('btn_chat_close'), 'chat_close')]]);
+const adminChatKeyboard = () => Markup.inlineKeyboard([[Markup.button.callback('✖️ Закончить диалог', 'chat_close')]]);
+
+bot.action(/^chat_open_(.+)$/, async (ctx) => {
+    const order = await findOwnOrder(ctx, ctx.match[1], CHAT_STATUSES);
+    if (!order) return ctx.answerCbQuery(ctx.t('chat_no_orders'), { show_alert: true });
+    ctx.answerCbQuery().catch(() => {});
+    await setActiveChat(ctx.from.id, order.id);
+    await ctx.reply(ctx.t('chat_opened', { orderId: shortId(order) }), { parse_mode: 'HTML', ...clientChatKeyboard(ctx.t) });
+});
+
+// Художница выбирает, кому пишет: дальше все её сообщения (кроме ответов свайпом) уходят этому клиенту
+bot.action(/^chat_reply_(.+)$/, adminOnly(async (ctx) => {
+    const order = mongoose.isValidObjectId(ctx.match[1]) ? await Order.findById(ctx.match[1]) : null;
+    if (!order || !CHAT_STATUSES.includes(order.status)) return ctx.answerCbQuery('Заказ закрыт, переписка недоступна', { show_alert: true });
+    ctx.answerCbQuery().catch(() => {});
+    await setActiveChat(ctx.from.id, order.id);
+    await ctx.reply(
+        `✍️ Пишите клиенту ${escapeHtml(order.username)} (#${shortId(order)}). Всё, что вы отправите, уйдёт ему от имени бота.\n` +
+        `Ответ свайпом на сообщение другого клиента уйдёт тому клиенту. Выйти: кнопка ниже или /endchat`,
+        { parse_mode: 'HTML', ...adminChatKeyboard() });
+}));
+
+const closeChatHandler = async (ctx) => {
+    if (ctx.callbackQuery) {
+        ctx.answerCbQuery().catch(() => {});
+        await ctx.editMessageReplyMarkup({ inline_keyboard: [] }).catch(() => {});
+    }
+    await setActiveChat(ctx.from.id, null);
+    await ctx.reply(isAdmin(ctx) ? 'Диалог закрыт. Ответить клиенту можно свайпом на его сообщение.' : ctx.t('chat_closed'));
+};
+bot.action('chat_close', closeChatHandler);
+bot.command('endchat', closeChatHandler);
+
+// Клиент → художница
+async function relayFromClient(ctx) {
+    const msg = ctx.message;
+    let order = null;
+    const activeId = await getActiveChat(ctx.from.id);
+    if (activeId) order = await findOwnOrder(ctx, activeId, CHAT_STATUSES);
+
+    if (!order) {
+        const open = await Order.find({ userId: ctx.from.id, status: { $in: CHAT_STATUSES } }).sort({ createdAt: -1 }).limit(10);
+        if (!open.length) {
+            if (activeId) await setActiveChat(ctx.from.id, null);
+            return ctx.reply(ctx.t('chat_no_orders'));
+        }
+        if (open.length > 1) {
+            const buttons = open.map(o => [Markup.button.callback(`#${shortId(o)} · ${o.format || ''}`, `chat_open_${o.id}`)]);
+            return ctx.reply(ctx.t('chat_choose_order'), Markup.inlineKeyboard(buttons));
+        }
+        order = open[0];
+        await setActiveChat(ctx.from.id, order.id);
+    }
+
+    if (!messageKind(msg)) return ctx.reply(ctx.t('chat_unsupported'));
+
+    const label = order.sketchStatus === 'revision_requested' ? '✏️ Правки' : '💬';
+    const ids = await relayMessage(ctx.telegram, msg, process.env.ADMIN_ID, adminHeader(order, label), adminReplyKeyboard(order));
+    await rememberAdminMessages(order.id, ids);
+    await markDelivered(ctx.telegram, ctx.chat.id, msg.message_id);
+}
+
+// Художница → клиент
+async function relayFromAdmin(ctx) {
+    const msg = ctx.message;
+    let order = null;
+    if (msg.reply_to_message) order = await findOrderByAdminMessage(msg.reply_to_message.message_id);
+    if (!order) {
+        const activeId = await getActiveChat(ctx.from.id);
+        if (activeId && mongoose.isValidObjectId(activeId)) order = await Order.findById(activeId);
+    }
+    if (!order) {
+        return ctx.reply('ℹ️ Чтобы написать клиенту, ответьте свайпом на его сообщение или нажмите «💬 Написать клиенту» / «↩️ Ответить».');
+    }
+    if (!CHAT_STATUSES.includes(order.status)) {
+        return ctx.reply(`⚠️ Заказ #${shortId(order)} уже закрыт (${escapeHtml(order.status)}) — сообщение не отправлено.`);
+    }
+    if (!messageKind(msg)) return ctx.reply('⚠️ Такой тип сообщения не пересылается. Отправьте текст, фото, файл, голосовое или видео.');
+
+    const tClient = await getUserT(order.userId);
+    try {
+        await relayMessage(ctx.telegram, msg, order.userId, tClient('chat_from_artist', { orderId: shortId(order) }));
+    } catch (e) {
+        console.error(`[Чат] Не удалось доставить клиенту ${order.userId}:`, e.message);
+        return ctx.reply('❌ Не доставлено: возможно, клиент заблокировал бота.');
+    }
+    // Ответ клиента должен вернуться по этому же заказу
+    await setActiveChat(order.userId, order.id);
+    await markDelivered(ctx.telegram, ctx.chat.id, msg.message_id);
+}
+
+// Всё, что не поймали команды, кнопки меню и сцены, — переписка по заказу
+bot.on('message', async (ctx, next) => {
+    if (ctx.chat?.type !== 'private' || ctx.scene?.current) return next();
+    if (ctx.message.text?.startsWith('/')) return next();
+    return isAdmin(ctx) ? relayFromAdmin(ctx) : relayFromClient(ctx);
 });
 
 // Глобальный обработчик: ошибка в одном хендлере не должна ронять бота
