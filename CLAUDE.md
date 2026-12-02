@@ -14,7 +14,7 @@
   - nodemon перезапускает при изменении `.js`/`.json` и игнорирует `public/` (`nodemon.json`), HTML подхватывается без рестарта.
 - Порт: `PORT` из env, по умолчанию 3000.
 - Если задан `WEBHOOK_DOMAIN` (и не dev), бот работает через webhook, иначе через long polling.
-- Тестов в репозитории нет, линтера и сборки тоже. Фронтенд — статические HTML с inline-JS, без бандлера.
+- `npm test` — тесты (см. «Как тестировать»), `npm run lint` — ESLint (`eslint.config.js`, только .js; `public/` не линтится). Сборки нет: фронтенд — статические HTML с inline-JS, без бандлера.
 - Mongoose 9: в `findOneAndUpdate` используем `{ returnDocument: 'after' }`, а не устаревшее `{ new: true }`.
 
 ## Переменные окружения (.env, в .gitignore)
@@ -75,7 +75,13 @@
   - Новый код: `await` или `.catch()` у промисов. `unhandledRejection` в index.js — только страховка.
 
 ## Как тестировать
-Интеграционного теста в репозитории нет. В сессии 2026-12-02 логику проверяли одноразовым скриптом на `mongodb-memory-server` (MongoDB в памяти, ~780 МБ скачивается при первом запуске) с подменой `Telegram.prototype.callApi`: 50 сценариев (очередь, таймауты, гонки, бан, прайс, безопасность). **Боевую базу из `.env` для тестов не использовать.** Mini App страницы руками в Telegram не проверялись.
+- `npm test` — `node --test` по `test/**/*.test.js`, по одному файлу за раз. Каждый файл — сценарный скрипт: печатает ✅/❌ и выходит с кодом 1 при провале. Общие помощники — `test/helpers.js` (`createChecker`, `initData`, `tgHash`, `launchBrowser`).
+- MongoDB — `mongodb-memory-server` (при первом запуске скачивает MongoDB). Telegram — подмена `Telegram.prototype.callApi` или объект-заглушка `bot.telegram`. **Боевую базу из `.env` для тестов не использовать.**
+- Браузерные проверки Mini App (`miniapp.test.js`, часть `i18n.test.js`) идут в headless Chrome через `puppeteer-core`; Chrome ищется сам или берётся из `CHROME_PATH`, без него эти проверки пропускаются.
+- Антиспам бота режет >5 апдейтов за 3 с: в длинных сценариях сдвигай часы (`Date.now`, см. integration.test.js) или делай паузу.
+- CI: `.github/workflows/test.yml` — lint + тесты на каждый push и PR (Node 24, Chrome из образа ubuntu-latest).
+- Файлы: integration (очередь, гонки, бан, прайс, безопасность API), backup, restore, reminder, i18n (+ страницы на uk), miniapp (CSP, SRI, Chart.js, админка в браузере).
+- Внутри Telegram страницы руками не проверялись — только в обычном Chrome с поддельным initData.
 
 ## Текущее состояние (на 2026-12-02)
 - `4b0b487` — прошлая работа (мультивалюта, PriceConfig, Stars, редизайн Mini App).

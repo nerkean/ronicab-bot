@@ -8,7 +8,9 @@
     "dev": "nodemon index.js --dev",
     "prod": "pm2 start index.js --name \"roni-bot\"",
     "stop": "pm2 stop roni-bot",
-    "restart": "pm2 restart roni-bot"
+    "restart": "pm2 restart roni-bot",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
+    "lint": "eslint ."
   },
   "keywords": [],
   "author": "",
@@ -26,6 +28,11 @@
     "telegraf": "^4.16.3"
   },
   "devDependencies": {
-    "nodemon": "^3.1.14"
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "mongodb-memory-server": "^11.4.0",
+    "nodemon": "^3.1.14",
+    "puppeteer-core": "^26.0.0"
   }
 }

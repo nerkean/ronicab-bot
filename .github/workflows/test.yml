@@ -1,0 +1,32 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # mongodb-memory-server скачивает MongoDB (~100 МБ архив) при первом запуске — кэшируем
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - run: npm ci
+
+      - run: npm run lint
+
+      # Chrome уже установлен в образе ubuntu-latest — браузерные проверки Mini App тоже идут
+      - run: npm test
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
