@@ -5,209 +5,240 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Оставить отзыв</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     
     <style>
+        /* СВЕТЛАЯ ТЕМА */
         :root { 
-            --bg: #F9FAFB; 
-            --surface: #ffffff;
-            --text: #111827; 
-            --muted: #6B7280; 
-            --border: #E5E7EB; 
-            --star-active: #FFB800; 
-            --star-inactive: #E5E7EB; 
+            --bg: #F7F7F9; 
+            --surface: #FFFFFF; 
+            --text: #1C1C1E; 
+            --muted: #8E8E93; 
+            --border: #E5E5EA; 
             --accent: #000000;
+            --star-active: #FF9500;
+            --star-inactive: #E5E5EA;
+            --card-bg: #F2F2F7;
+        }
+        
+        /* ТЕМНАЯ ТЕМА (OLED) */
+        body.dark-theme {
+            --bg: #000000; 
+            --surface: #1C1C1E; 
+            --text: #F2F2F7; 
+            --muted: #98989D; 
+            --border: #38383A; 
+            --accent: #FFFFFF;
+            --star-active: #FF9F0A;
+            --star-inactive: #38383A;
+            --card-bg: #2C2C2E;
         }
         
         body { 
-            font-family: 'Inter', sans-serif; 
-            background: var(--bg); 
-            color: var(--text); 
-            margin: 0; 
-            padding: 24px 20px 100px; 
-            -webkit-font-smoothing: antialiased;
+            font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); 
+            margin: 0; padding: 16px 16px 40px; -webkit-font-smoothing: antialiased; 
+            transition: background 0.3s, color 0.3s, opacity 0.4s ease;
         }
-
-        .lang-switch {
-            position: absolute;
-            top: 16px;
-            right: 16px;
-            background: var(--surface);
-            border: 1px solid var(--border);
-            padding: 8px 14px;
-            border-radius: 20px;
-            font-size: 13px;
-            font-weight: 600;
-            cursor: pointer;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.03);
-            transition: 0.2s;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            z-index: 10;
-        }
-        .lang-switch:active { transform: scale(0.95); }
-
-        .card {
-            background: var(--surface);
-            border-radius: 24px;
-            padding: 32px 20px;
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.03);
-            text-align: center;
-            border: 1px solid rgba(0,0,0,0.02);
-            margin-top: 30px;
-        }
-
-        h1 { font-size: 22px; font-weight: 800; margin: 0 0 8px 0; letter-spacing: -0.02em; }
-        p.subtitle { font-size: 14px; color: var(--muted); margin: 0 0 32px 0; line-height: 1.5; }
+        body.loading { opacity: 0; }
         
-        .stars { 
-            display: flex; 
-            justify-content: center; 
-            gap: 12px; 
-            margin-bottom: 32px; 
-            flex-direction: row-reverse; 
+        /* АНИМАЦИИ */
+        .fade-in-up { animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; opacity: 0; transform: translateY(15px); }
+        @keyframes fadeInUp { to { opacity: 1; transform: translateY(0); } }
+        
+        .bounce-in { animation: bounceIn 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; opacity: 0; transform: scale(0.5); }
+        @keyframes bounceIn { to { opacity: 1; transform: scale(1); } }
+
+        .delay-1 { animation-delay: 0.1s; }
+        .delay-2 { animation-delay: 0.2s; }
+
+        /* ПЛАВАЮЩАЯ КНОПКА ЯЗЫКА (ФИКСИРОВАННАЯ И С БЛЮРОМ) */
+        .lang-fab {
+            position: fixed; top: 16px; right: 16px; /* Фиксируем на экране */
+            background: rgba(255, 255, 255, 0.85); /* Полупрозрачный фон */
+            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); /* Эффект матового стекла */
+            border: 1px solid var(--border); border-radius: 30px;
+            height: 40px; min-width: 40px;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            z-index: 1000; overflow: hidden; padding: 0 12px; box-sizing: border-box;
         }
-        .star { 
-            font-size: 46px; 
-            color: var(--star-inactive); 
-            cursor: pointer; 
-            transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), color 0.2s, text-shadow 0.2s; 
-            user-select: none; 
-            line-height: 1;
+        body.dark-theme .lang-fab { background: rgba(28, 28, 30, 0.85); }
+        
+        .lang-fab.expanded { 
+            min-width: 86px; padding: 0 16px; 
+            border-color: var(--star-active); 
+            box-shadow: 0 8px 24px rgba(255, 149, 0, 0.15); 
         }
-        .star:hover, .star:hover ~ .star, .star.active, .star.active ~ .star { 
-            color: var(--star-active); 
-            text-shadow: 0 4px 16px rgba(255, 184, 0, 0.4);
+        
+        .lang-fab i { font-size: 18px; color: var(--muted); transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.3s; }
+        .lang-fab.expanded i { transform: rotate(360deg); color: var(--star-active); }
+        
+        .lang-text {
+            font-size: 14px; font-weight: 800; color: var(--text);
+            margin-left: 0; opacity: 0; width: 0; overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); white-space: nowrap;
         }
+        .lang-fab.expanded .lang-text { margin-left: 8px; opacity: 1; width: 22px; }
+
+        @media (hover: hover) {
+            .lang-fab:hover { min-width: 86px; padding: 0 16px; border-color: var(--star-active); box-shadow: 0 8px 24px rgba(255, 149, 0, 0.15); }
+            .lang-fab:hover i { transform: rotate(360deg); color: var(--star-active); }
+            .lang-fab:hover .lang-text { margin-left: 8px; opacity: 1; width: 22px; }
+        }
+
+        /* ОСНОВНАЯ КАРТОЧКА (БЕЗ ПУСТОГО МЕСТА) */
+        .card {
+            background: var(--surface); border-radius: 32px; padding: 40px 20px 24px;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.04); text-align: center;
+            border: 1px solid var(--border);
+        }
+
+        .confetti-icon { 
+            font-size: 56px; margin-bottom: 12px; color: var(--star-active);
+            text-shadow: 0 8px 24px rgba(255, 149, 0, 0.3); margin-top: 8px;
+        }
+
+        h1 { font-size: 26px; font-weight: 800; margin: 0 0 10px 0; letter-spacing: -0.02em; color: var(--text); }
+        p.subtitle { font-size: 15px; color: var(--muted); margin: 0 0 28px 0; line-height: 1.4; font-weight: 500;}
+        
+        .stars { display: flex; justify-content: center; gap: 8px; margin-bottom: 32px; flex-direction: row-reverse; }
+        .star { font-size: 44px; color: var(--star-inactive); cursor: pointer; transition: transform 0.2s, color 0.2s; user-select: none; line-height: 1; }
+        .star:hover, .star:hover ~ .star, .star.active, .star.active ~ .star { color: var(--star-active); text-shadow: 0 4px 16px rgba(255, 149, 0, 0.3); }
         .star:active { transform: scale(0.85); }
 
         textarea { 
-            width: 100%; 
-            padding: 16px; 
-            border-radius: 16px; 
-            border: 2px solid var(--border); 
-            font-family: 'Inter', sans-serif; 
-            font-size: 15px; 
-            min-height: 120px; 
-            box-sizing: border-box; 
-            resize: vertical; 
-            margin-bottom: 32px; 
-            background: var(--bg);
-            transition: 0.3s;
-            outline: none;
-            color: var(--text);
+            width: 100%; padding: 18px; border-radius: 20px; border: 1.5px solid var(--border); 
+            font-family: 'Inter', sans-serif; font-size: 15px; min-height: 120px; 
+            box-sizing: border-box; resize: vertical; margin-bottom: 24px; 
+            background: var(--card-bg); transition: 0.2s; outline: none; color: var(--text);
         }
-        textarea:focus {
-            background: var(--surface);
-            border-color: var(--accent);
-        }
-        textarea::placeholder { color: #9CA3AF; }
+        textarea:focus { background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,0,0,0.05);}
+        body.dark-theme textarea:focus { box-shadow: 0 0 0 3px rgba(255,255,255,0.05); border-color: var(--border);}
         
-        .tips-section { text-align: left; margin-bottom: 24px; }
-        .tips-section h3 { font-size: 15px; font-weight: 600; margin: 0 0 16px 0; display: flex; align-items: center; justify-content: space-between; color: var(--text); }
-        .tips-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+        /* БЛОК АНОНИМНОСТИ */
+        .anonymous-card { 
+            background: var(--card-bg); border-radius: 20px; padding: 18px 20px; 
+            display: flex; justify-content: space-between; align-items: center; 
+            margin-bottom: 32px; border: 2px solid transparent; transition: 0.3s;
+        }
+        .anonymous-card.active { background: var(--surface); border-color: var(--star-active); box-shadow: 0 8px 24px rgba(255, 149, 0, 0.1); }
+        .anonymous-info { display: flex; align-items: center; gap: 14px; }
+        .anonymous-icon { font-size: 24px; color: var(--muted); display: flex; align-items: center; transition: 0.3s;}
+        .anonymous-text { text-align: left; }
+        .anonymous-title { font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 2px;}
+        .anonymous-desc { font-size: 13px; color: var(--muted); }
+
+        .switch { position: relative; display: inline-block; width: 52px; height: 30px; flex-shrink: 0; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--muted); transition: .3s; border-radius: 34px; }
+        .slider:before { position: absolute; content: ""; height: 26px; width: 26px; left: 2px; bottom: 2px; background-color: white; transition: .3s; border-radius: 50%; box-shadow: 0 2px 4px rgba(0,0,0,0.2);}
+        input:checked + .slider { background-color: var(--star-active); }
+        input:checked + .slider:before { transform: translateX(22px); }
+
+        /* ЧАЕВЫЕ */
+        .tips-section { text-align: left; }
+        .tips-section h3 { font-size: 17px; font-weight: 800; margin: 0 0 16px 0; color: var(--text); letter-spacing: -0.01em;}
+        .tips-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px;}
         
         .tip-card { 
-            background: var(--surface); 
-            border: 2px solid var(--border); 
-            padding: 16px 8px; 
-            border-radius: 16px; 
-            cursor: pointer; 
-            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); 
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 4px;
+            position: relative; overflow: hidden; border: 2px solid transparent; 
+            border-radius: 18px; padding: 20px 12px; text-align: center; cursor: pointer; 
+            background: var(--card-bg); transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); 
+            display: flex; flex-direction: column; justify-content: center; z-index: 1;
         }
-        .tip-card .amount { font-weight: 800; font-size: 18px; color: var(--text); transition: 0.2s;}
-        .tip-card .icon { font-size: 20px; }
         
-        .tip-card:active { transform: scale(0.95); }
-        .tip-card.selected { 
-            background: var(--accent); 
-            border-color: var(--accent); 
-            box-shadow: 0 8px 20px rgba(0,0,0,0.15);
-        }
-        .tip-card.selected .amount { color: var(--surface); }
+        .tip-card .amount { position: relative; z-index: 2; font-weight: 800; font-size: 20px; color: var(--muted); transition: 0.3s;}
         
-        .custom-tip { position: relative; margin-top: 12px; }
-        .custom-tip input { 
-            width: 100%; padding: 14px 16px; border-radius: 16px; 
-            border: 2px solid var(--border); font-family: 'Inter', sans-serif; 
-            font-size: 16px; color: var(--text); background: var(--surface); 
-            box-sizing: border-box; outline: none; transition: 0.2s; font-weight: 600; 
+        .card-bg-icon {
+            position: absolute; right: -5px; bottom: -15px; font-size: 65px;
+            color: var(--muted); opacity: 0.12; transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            z-index: 0; transform: rotate(-15deg);
         }
-        .custom-tip input:focus { border-color: var(--accent); }
-        .custom-tip input::placeholder { color: #9CA3AF; font-weight: 400; }
-        .custom-tip .icon { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-size: 20px; }
 
-        button.btn-submit { 
-            width: 100%; 
-            padding: 18px; 
-            background: var(--accent); 
-            color: #fff; 
-            font-weight: 600; 
-            border: none; 
-            border-radius: 16px; 
-            font-size: 16px; 
-            cursor: pointer; 
-            transition: 0.2s; 
-            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        .tip-card.selected { 
+            background: var(--surface); border-color: var(--star-active); 
+            transform: translateY(-3px); box-shadow: 0 12px 24px rgba(255, 149, 0, 0.15);
         }
-        button.btn-submit:active { transform: translateY(2px); }
-        button.btn-submit:disabled { background: var(--border); color: #9CA3AF; cursor: not-allowed; box-shadow: none; transform: none; }
+        .tip-card.selected .amount { color: var(--star-active); }
+        .tip-card.selected .card-bg-icon {
+            color: var(--star-active); opacity: 0.2; transform: rotate(0deg) scale(1.1);
+        }
+        .tip-card:active { transform: scale(0.96); }
+        
+        .custom-tip { position: relative; }
+        .custom-tip input { width: 100%; padding: 18px 18px 18px 48px; border-radius: 18px; border: 1.5px solid var(--border); font-family: 'Inter', sans-serif; font-size: 16px; color: var(--text); background: var(--card-bg); box-sizing: border-box; outline: none; transition: 0.2s; font-weight: 600; }
+        .custom-tip input:focus { border-color: var(--star-active); background: var(--surface); }
+        .custom-tip .icon { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--star-active); }
     </style>
 </head>
-<body>
+<body class="loading">
 
-    <div class="lang-switch" onclick="toggleLang()">
-        🌍 <span id="current-lang">RU</span>
+    <!-- ПЛАВАЮЩАЯ КНОПКА (FAB) ЯЗЫКА -->
+    <div id="lang-fab" class="lang-fab fade-in-up" onclick="toggleLang()">
+        <i class="fa-solid fa-globe"></i>
+        <span class="lang-text" id="current-lang">RU</span>
     </div>
 
-    <div class="card">
-        <h1 data-i18n="review_title">Арт готов! 🎉</h1>
-        <p class="subtitle" data-i18n="review_subtitle">Вам понравился результат?<br>Оцените работу художника.</p>
+    <!-- КАРТОЧКА СРАЗУ ПОД ШАПКОЙ (БЕЗ ПУСТОГО МЕСТА) -->
+    <div class="card fade-in-up delay-1">
+        <div class="confetti-icon bounce-in"><i class="fa-solid fa-trophy"></i></div>
+        <h1 data-i18n="review_title">Арт готов!</h1>
+        <p class="subtitle" data-i18n="review_subtitle">Вам понравился результат?<br>Оцените мою работу.</p>
 
         <div class="stars">
-            <span class="star" data-value="5">★</span>
-            <span class="star" data-value="4">★</span>
-            <span class="star" data-value="3">★</span>
-            <span class="star" data-value="2">★</span>
-            <span class="star" data-value="1">★</span>
+            <span class="star" data-value="5"><i class="fa-solid fa-star"></i></span>
+            <span class="star" data-value="4"><i class="fa-solid fa-star"></i></span>
+            <span class="star" data-value="3"><i class="fa-solid fa-star"></i></span>
+            <span class="star" data-value="2"><i class="fa-solid fa-star"></i></span>
+            <span class="star" data-value="1"><i class="fa-solid fa-star"></i></span>
         </div>
 
-        <textarea id="review-text" data-i18n-ph="review_ph" placeholder="Расскажите о ваших впечатлениях... (Необязательно)"></textarea>
+        <textarea id="review-text" data-i18n-ph="review_ph" placeholder="Расскажите о ваших впечатлениях... (необязательно)"></textarea>
 
-        <div class="tips-section">
-            <h3 data-i18n="review_tip_title">Оставить чаевые художнику</h3>
+        <!-- БЛОК АНОНИМНОСТИ -->
+        <div class="anonymous-card fade-in-up delay-2" id="anon-wrapper">
+            <div class="anonymous-info">
+                <div class="anonymous-icon"><i class="fa-solid fa-user-secret"></i></div>
+                <div class="anonymous-text">
+                    <div class="anonymous-title" data-i18n="review_anon_title">Анонимный отзыв</div>
+                    <div class="anonymous-desc" data-i18n="review_anon_desc">Скрыть имя в публичном канале</div>
+                </div>
+            </div>
+            <label class="switch">
+                <input type="checkbox" id="is-anonymous">
+                <span class="slider"></span>
+            </label>
+        </div>
+
+        <div class="tips-section fade-in-up delay-2">
+            <h3 data-i18n="review_tip_title">Оставить чаевые</h3>
             <div class="tips-grid">
                 <div class="tip-card" data-amount="50">
+                    <i class="fa-solid fa-star card-bg-icon"></i>
                     <span class="amount">50</span>
-                    <span class="icon">⭐️</span>
                 </div>
                 <div class="tip-card" data-amount="100">
+                    <i class="fa-solid fa-star card-bg-icon"></i>
                     <span class="amount">100</span>
-                    <span class="icon">⭐️</span>
                 </div>
                 <div class="tip-card" data-amount="250">
+                    <i class="fa-solid fa-star card-bg-icon"></i>
                     <span class="amount">250</span>
-                    <span class="icon">⭐️</span>
                 </div>
             </div>
             
             <div class="custom-tip">
+                <span class="icon"><i class="fa-solid fa-star"></i></span>
                 <input type="number" id="custom-tip-input" min="1" data-i18n-ph="review_custom_tip" placeholder="Другая сумма...">
-                <span class="icon">⭐️</span>
             </div>
         </div>
-
-        <button id="btn-submit" class="btn-submit" disabled data-i18n="review_submit">Отправить отзыв</button>
     </div>
 
     <script>
         const tg = window.Telegram.WebApp;
-        tg.ready(); tg.expand();
+        tg.expand();
 
         const urlParams = new URLSearchParams(window.location.search);
         const orderId = urlParams.get('orderId');
@@ -217,12 +248,25 @@
         let langDict = {};
         let currentLangCode = 'ru';
 
+        function applyTheme() {
+            if (tg.colorScheme === 'dark') {
+                document.body.classList.add('dark-theme');
+                tg.setHeaderColor('#000000'); tg.setBackgroundColor('#000000');
+            } else {
+                document.body.classList.remove('dark-theme');
+                tg.setHeaderColor('#F7F7F9'); tg.setBackgroundColor('#F7F7F9');
+            }
+            updateMainButton();
+        }
+        applyTheme();
+        tg.onEvent('themeChanged', applyTheme);
+
         async function loadLanguage(langOverride) {
             let userLang = langOverride;
             if (!userLang) {
                 userLang = urlParams.get('lang');
                 if (!userLang) {
-                    userLang = ['ru', 'uk', 'be', 'kk', 'uz'].includes(tg.initData?.user?.language_code) ? 'ru' : 'en';
+                    userLang = ['ru', 'uk', 'be', 'kk', 'uz'].includes(tg.initDataUnsafe?.user?.language_code) ? 'ru' : 'en';
                 }
             }
             currentLangCode = userLang;
@@ -233,46 +277,96 @@
                 langDict = await res.json();
                 
                 document.querySelectorAll('[data-i18n]').forEach(el => {
+                    if (!el.hasAttribute('data-default-text')) {
+                        el.setAttribute('data-default-text', el.innerHTML); 
+                    }
                     if (langDict[el.getAttribute('data-i18n')]) {
                         el.innerHTML = langDict[el.getAttribute('data-i18n')];
+                    } else {
+                        el.innerHTML = el.getAttribute('data-default-text');
                     }
                 });
+
                 document.querySelectorAll('[data-i18n-ph]').forEach(el => {
+                    if (!el.hasAttribute('data-default-ph')) {
+                        el.setAttribute('data-default-ph', el.placeholder);
+                    }
                     if (langDict[el.getAttribute('data-i18n-ph')]) {
                         el.placeholder = langDict[el.getAttribute('data-i18n-ph')];
+                    } else {
+                        el.placeholder = el.getAttribute('data-default-ph');
                     }
                 });
                 
-                updateButtonText();
+                updateMainButton();
             } catch (e) { console.error("Localization error", e); }
+            
+            document.body.classList.remove('loading');
         }
 
         function toggleLang() {
+            tg.HapticFeedback.impactOccurred('light');
             const newLang = currentLangCode === 'ru' ? 'en' : 'ru';
+            
+            const fab = document.getElementById('lang-fab');
+            fab.classList.add('expanded');
+            
             loadLanguage(newLang);
+            
+            setTimeout(() => {
+                fab.classList.remove('expanded');
+            }, 1500);
         }
 
-        function updateButtonText() {
-            const btn = document.getElementById('btn-submit');
+        function updateMainButton() {
+            if (currentRating === 0) {
+                tg.MainButton.hide();
+                return;
+            }
+
+            let btnText = langDict['review_submit'] || 'Отправить отзыв';
             if (selectedTip > 0) {
                 let template = langDict['review_btn_pay'] || `Оплатить {amount} ⭐️ и отправить`;
-                btn.innerText = template.replace('{amount}', selectedTip);
-            } else {
-                btn.innerText = langDict['review_submit'] || `Отправить отзыв`;
+                btnText = template.replace('{amount}', selectedTip);
             }
+
+            tg.MainButton.setText(btnText);
+            
+            const isDark = document.body.classList.contains('dark-theme');
+            tg.MainButton.color = isDark ? '#FFFFFF' : '#000000';
+            tg.MainButton.textColor = isDark ? '#000000' : '#FFFFFF';
+            
+            if (!tg.MainButton.isVisible) tg.MainButton.show();
         }
 
         document.querySelectorAll('.star').forEach(star => {
             star.addEventListener('click', function() {
+                tg.HapticFeedback.impactOccurred('medium');
                 document.querySelectorAll('.star').forEach(s => s.classList.remove('active'));
                 this.classList.add('active');
                 currentRating = parseInt(this.getAttribute('data-value'));
-                document.getElementById('btn-submit').disabled = false;
+                if (currentRating === 5) tg.HapticFeedback.notificationOccurred('success');
+                updateMainButton();
             });
+        });
+
+        document.getElementById('is-anonymous').addEventListener('change', () => {
+            tg.HapticFeedback.impactOccurred('medium');
+            
+            const wrapper = document.getElementById('anon-wrapper');
+            const icon = document.querySelector('.anonymous-icon');
+            if (document.getElementById('is-anonymous').checked) {
+                icon.style.color = 'var(--star-active)';
+                wrapper.classList.add('active');
+            } else {
+                icon.style.color = 'var(--muted)';
+                wrapper.classList.remove('active');
+            }
         });
 
         document.querySelectorAll('.tip-card').forEach(card => {
             card.addEventListener('click', function() {
+                tg.HapticFeedback.impactOccurred('light');
                 document.getElementById('custom-tip-input').value = '';
                 
                 if (this.classList.contains('selected')) {
@@ -283,7 +377,7 @@
                     this.classList.add('selected');
                     selectedTip = parseInt(this.getAttribute('data-amount'));
                 }
-                updateButtonText();
+                updateMainButton();
             });
         });
 
@@ -291,22 +385,25 @@
             document.querySelectorAll('.tip-card').forEach(b => b.classList.remove('selected'));
             let val = parseInt(this.value);
             selectedTip = (isNaN(val) || val < 1) ? 0 : val;
-            updateButtonText();
+            updateMainButton();
         });
 
-        document.getElementById('btn-submit').addEventListener('click', async () => {
-            const btn = document.getElementById('btn-submit');
-            const originalText = btn.innerText;
-            
-            btn.innerText = langDict['review_processing'] || 'Обработка...';
-            btn.disabled = true;
+        tg.MainButton.onClick(async () => {
+            tg.MainButton.showProgress();
 
             const text = document.getElementById('review-text').value;
-            const initData = tg.initData;
+            const isAnonymous = document.getElementById('is-anonymous').checked; 
+            let initData = tg.initData;
+            
+            if (!initData) {
+                tg.showAlert("Откройте форму внутри Telegram.");
+                tg.MainButton.hideProgress();
+                return;
+            }
 
             try {
                 if (selectedTip > 0) {
-                    btn.innerText = langDict['review_waiting'] || 'Ожидание оплаты...';
+                    tg.MainButton.setText(langDict['review_waiting'] || 'Ожидание оплаты...');
                     const invRes = await fetch('/api/tip-invoice', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -317,41 +414,45 @@
                     if (invData.invoiceLink) {
                         tg.openInvoice(invData.invoiceLink, async (status) => {
                             if (status === 'paid') {
-                                await submitReview(orderId, currentRating, text, initData);
+                                tg.HapticFeedback.notificationOccurred('success');
+                                await submitReview(orderId, currentRating, text, initData, isAnonymous);
                             } else {
+                                tg.HapticFeedback.notificationOccurred('warning');
                                 tg.showAlert(langDict['review_cancel'] || "Оплата отменена. Отзыв пока не отправлен.");
-                                btn.innerText = originalText;
-                                btn.disabled = false;
+                                updateMainButton(); 
+                                tg.MainButton.hideProgress();
                             }
                         });
-                        return;
+                        return; 
                     }
                 }
 
-                await submitReview(orderId, currentRating, text, initData);
+                await submitReview(orderId, currentRating, text, initData, isAnonymous);
 
             } catch (err) {
+                tg.HapticFeedback.notificationOccurred('error');
                 tg.showAlert((langDict['review_error'] || "Системная ошибка: ") + err.message);
-                btn.innerText = originalText;
-                btn.disabled = false;
+                updateMainButton();
+                tg.MainButton.hideProgress();
             }
         });
 
-        async function submitReview(orderId, rating, text, initData) {
-            const btn = document.getElementById('btn-submit');
+        async function submitReview(orderId, rating, text, initData, isAnonymous) {
             const res = await fetch('/api/review', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ orderId, rating, text, initData: initData })
+                body: JSON.stringify({ orderId, rating, text, isAnonymous, initData: initData })
             });
             
             if (res.ok) {
+                tg.HapticFeedback.notificationOccurred('success');
                 tg.close();
             } else {
                 const errText = await res.text();
+                tg.HapticFeedback.notificationOccurred('error');
                 tg.showAlert(errText || (langDict['review_error'] || "Произошла ошибка при отправке."));
-                btn.innerText = langDict['review_submit'] || "Отправить отзыв";
-                btn.disabled = false;
+                updateMainButton();
+                tg.MainButton.hideProgress();
             }
         }
 

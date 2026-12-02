@@ -9,6 +9,7 @@ const rateLimit = require('express-rate-limit');
 const crypto = require('crypto');
 const multer = require('multer');
 
+const { calculateOrderPrice } = require('./priceService');
 const Order = require('./models/Order');
 const BannedUser = require('./models/BannedUser');
 const User = require('./models/User'); 
@@ -18,7 +19,15 @@ const en = require('./locales/en.json');
 
 const upload = multer({ 
     storage: multer.memoryStorage(),
-    limits: { fileSize: 10 * 1024 * 1024 }
+    limits: { fileSize: 10 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+        const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+        if (allowedTypes.includes(file.mimetype)) {
+            cb(null, true);
+        } else {
+            cb(new Error('Недопустимый формат файла. Загружайте только изображения.'), false);
+        }
+    }
 });
 
 async function getUserT(userId) {
@@ -33,7 +42,6 @@ async function getUserT(userId) {
 
 function verifyTelegramWebAppData(telegramInitData, botToken) {
     if (!telegramInitData) return false;
-    if (telegramInitData.includes('hash=TEST_MODE')) return true; 
 
     const urlParams = new URLSearchParams(telegramInitData);
     const hash = urlParams.get('hash');
@@ -75,8 +83,8 @@ module.exports = function createServer(bot) {
 
     app.post('/api/order', orderLimiter, upload.single('image'), async (req, res) => {
         try {
-            const { format, color, description, initData } = req.body;
-            const isUrgent = req.body.isUrgent === 'true';
+            const { format, color, characters, background, description, initData } = req.body;
+            const isUrgent = req.body.isUrgent === 'true'; 
             
             if (!verifyTelegramWebAppData(initData, process.env.BOT_TOKEN)) {
                 return res.status(403).send('Невалидная подпись Telegram');
@@ -85,10 +93,15 @@ module.exports = function createServer(bot) {
             const user = getUserFromInitData(initData);
             if (!user) return res.status(400).send('Ошибка пользователя');
 
-            const priceMap = { format: { "Full body": 250, "Half body": 150, "Avatar": 100 }, color: { "Sketch": 0, "Flat Colors": 50, "Full Render": 150 } };
-            const basePrice = (priceMap.format[format] || 0) + (priceMap.color[color] || 0);
-            const calculatedPrice = isUrgent ? Math.round(basePrice * 1.5) : basePrice;
+            const existingActiveOrder = await Order.findOne({ 
+                userId: user.id, 
+                status: { $in: ['pending', 'awaiting_payment'] } 
+            });
+            if (existingActiveOrder) {
+                return res.status(429).send('У вас уже есть активная заявка на рассмотрении или оплате. Пожалуйста, дождитесь ее обработки.');
+            }
 
+            const prices = await calculateOrderPrice({ format, color, characters, background, isUrgent });
             const tClient = await getUserT(user.id);
             const isBanned = await BannedUser.findOne({ userId: user.id });
             if (isBanned) return res.status(403).send(tClient('msg_banned'));
@@ -124,16 +137,21 @@ module.exports = function createServer(bot) {
                 username: user.username ? `@${user.username}` : user.first_name,
                 format: format,
                 color: color,
+                characters: characters,
+                background: background,
                 description: description,
                 imageBase64: imageBase64,
-                price: calculatedPrice,
+                price: prices.uah,
+                priceUah: prices.uah,
+                priceUsdt: prices.usdt,
+                priceStars: prices.stars,
                 isUrgent: isUrgent,
                 status: 'pending'
             });
             await newOrder.save();
 
-            const urgentText = isUrgent ? `\n🚨 СРОЧНЫЙ ЗАКАЗ (ВНЕ ОЧЕРЕДИ) 🚨` : '';
-            const adminText = `🚨 НОВЫЙ ЗАКАЗ${urgentText}\n👤 Клиент: ${newOrder.username}\n📐 Формат: ${format}\n🎨 Цвет: ${color}\n💰 Итоговая сумма: ${calculatedPrice} грн\n📝 Описание: ${description}`;
+            const urgentText = isUrgent ? `\n🚨 **СРОЧНЫЙ ЗАКАЗ (ВНЕ ОЧЕРЕДИ)** 🚨` : '';
+            const adminText = `🚨 **НОВЫЙ ЗАКАЗ!**${urgentText}\n👤 Клиент: ${newOrder.username}\n📐 Формат: ${format}\n🎨 Цвет: ${color}\n👥 Персонажей: ${characters}\n🏞 Фон: ${background}\n💰 Итоговая сумма: **${prices.uah} UAH / ${prices.usdt} USDT**\n📝 Описание: ${description}`;
             
             const keyboard = Markup.inlineKeyboard([
                 [Markup.button.callback('✅ Принять заказ', `accept_${newOrder._id}`)],
@@ -148,7 +166,7 @@ module.exports = function createServer(bot) {
             }
 
             await bot.telegram.sendMessage(user.id, tClient('msg_order_sent'));
-            res.sendStatus(200); 
+            res.sendStatus(200);
         } catch (error) { 
             console.error('[API /api/order] КРИТИЧЕСКАЯ ОШИБКА:', error);
             res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже'); 
@@ -172,9 +190,12 @@ module.exports = function createServer(bot) {
         } catch (error) { res.status(500).json({ error: error.message }); }
     });
 
+    // --- ОБНОВЛЕННАЯ ЛОГИКА ОТЗЫВА С КРАСИВЫМ ТЕКСТОМ ---
     app.post('/api/review', reviewLimiter, async (req, res) => {
         try {
-            const { orderId, rating, text, initData } = req.body;
+            // Добавили получение isAnonymous из req.body
+            const { orderId, rating, text, isAnonymous, initData } = req.body;
+            
             if (!verifyTelegramWebAppData(initData, process.env.BOT_TOKEN)) return res.status(403).send('Запрещено');
 
             const order = await Order.findById(orderId);
@@ -185,13 +206,42 @@ module.exports = function createServer(bot) {
             order.reviewText = text;
             await order.save();
 
-            const starsStr = '⭐️'.repeat(rating);
-            const channelText = `${starsStr}\n**Отзыв от ${order.username}**\n\n"${text || 'Без комментариев'}"`;
-            await bot.telegram.sendMessage(process.env.REVIEWS_CHANNEL_ID, channelText, { parse_mode: 'Markdown' });
-            res.json({ success: true });
-        } catch (error) { 
-            console.error('[API /api/review] ОШИБКА:', error);
-            res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже'); 
+            const activeStars = '⭐️'.repeat(rating);
+            const inactiveStars = '🌑'.repeat(5 - rating);
+            const reviewContent = text ? `<i>«${text}»</i>` : '<i>Без текста</i>';
+            const tipSection = (order.tipAmount && order.tipAmount > 0) 
+                ? `\n💖 <b>Чаевые художнику:</b> + ${order.tipAmount} ⭐️ Stars\n` 
+                : '';
+
+            // Если галочка нажата, прячем реальный юзернейм
+            const displayName = isAnonymous ? '🤫 <i>Анонимный клиент</i>' : order.username;
+
+            const messageHtml = `
+🌟 <b>Новый отзыв от клиента!</b>
+
+👤 <b>Заказчик:</b> ${displayName}
+✨ <b>Оценка:</b> ${activeStars}${inactiveStars} (${rating}/5)
+
+💬 <b>Комментарий:</b>
+${reviewContent}
+${tipSection}
+🎨 <b>Детали заказа:</b>
+• Формат: ${order.format}
+• Стиль: ${order.color}
+
+#отзыв #заказ_${order._id.toString().slice(-4)}
+            `.trim();
+
+            const targetChatId = process.env.REVIEWS_CHANNEL_ID || process.env.ADMIN_ID;
+            
+            await bot.telegram.sendMessage(targetChatId, messageHtml, { 
+                parse_mode: 'HTML'
+            });
+
+            res.status(200).send('OK');
+        } catch (e) {
+            console.error('Ошибка отзыва:', e);
+            res.status(500).send('Error');
         }
     });
 
@@ -232,12 +282,99 @@ module.exports = function createServer(bot) {
             const totalPages = Math.ceil(totalOrders / limit);
             const waitlistCount = await Order.countDocuments({ status: 'waitlist' });
             const activeCount = await Order.countDocuments({ status: { $in: ['accepted', 'awaiting_payment'] } });
+            const pendingCount = await Order.countDocuments({ status: 'pending' });
+
+            const completedOrders = await Order.find({ status: 'completed' });
+            let totalUah = 0;
+            let totalUsdt = 0;
+            let totalStars = 0;
             
-            res.json({ orders, bannedUsersIds, bannedUsersList, currentPage: page, totalPages: totalPages, stats: { totalOrders, waitlistCount, activeCount } });
+            completedOrders.forEach(o => {
+                totalUah += (o.priceUah || o.price || 0);
+                totalUsdt += parseFloat(o.priceUsdt || 0);
+                totalStars += (o.priceStars || 0) + (o.tipAmount || 0);
+            });
+
+            res.json({ 
+                orders, bannedUsersIds, bannedUsersList, 
+                currentPage: page, totalPages: totalPages, 
+                stats: { totalOrders, waitlistCount, activeCount, pendingCount, totalUah, totalUsdt, totalStars } 
+            });
         } catch (error) { 
             console.error('[API /api/admin/dashboard] ОШИБКА:', error);
-            res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже'); 
+            res.status(500).send('Внутренняя ошибка сервера'); 
          }
+    });
+
+    app.post('/api/admin/statistics', checkAdmin, async (req, res) => {
+        try {
+            const period = req.body.period || '7';
+            let dateQuery = {};
+            let daysCount = 7;
+            
+            if (period !== 'all') {
+                daysCount = parseInt(period);
+                const startDate = new Date();
+                startDate.setDate(startDate.getDate() - daysCount);
+                dateQuery = { createdAt: { $gte: startDate } };
+            }
+
+            const allOrders = await Order.find(dateQuery, 'status format color priceUah price priceUsdt priceStars tipAmount createdAt');
+            
+            let totalUah = 0, totalUsdt = 0, totalStars = 0;
+            const statusCounts = {};
+            const formatCounts = {};
+            const revenueByDate = {};
+
+            let datesLabel = [];
+            
+            if (period !== 'all') {
+                datesLabel = [...Array(daysCount)].map((_, i) => {
+                    const d = new Date();
+                    d.setDate(d.getDate() - i);
+                    return d.toISOString().split('T')[0];
+                }).reverse();
+                datesLabel.forEach(date => revenueByDate[date] = 0);
+            }
+
+            allOrders.forEach(o => {
+                statusCounts[o.status] = (statusCounts[o.status] || 0) + 1;
+                formatCounts[o.format] = (formatCounts[o.format] || 0) + 1;
+                
+                if (o.status === 'completed') {
+                    totalUah += (o.priceUah || o.price || 0);
+                    totalUsdt += parseFloat(o.priceUsdt || 0);
+                    totalStars += (o.priceStars || 0) + (o.tipAmount || 0);
+
+                    if (period !== 'all') {
+                        const dateObj = new Date(o.createdAt);
+                        const dateStr = dateObj.toISOString().split('T')[0];
+                        if (revenueByDate[dateStr] !== undefined) {
+                            revenueByDate[dateStr] += (o.priceUah || o.price || 0);
+                        }
+                    } else {
+                        const dateObj = new Date(o.createdAt);
+                        const monthStr = dateObj.toISOString().slice(0, 7); 
+                        revenueByDate[monthStr] = (revenueByDate[monthStr] || 0) + (o.priceUah || o.price || 0);
+                    }
+                }
+            });
+
+            if (period === 'all') {
+                datesLabel = Object.keys(revenueByDate).sort();
+            }
+
+            res.json({
+                totals: { totalUah, totalUsdt, totalStars },
+                statusCounts,
+                formatCounts,
+                revenueByDate,
+                dates: datesLabel
+            });
+        } catch (error) { 
+            console.error('[API /api/admin/statistics] ОШИБКА:', error);
+            res.status(500).send('Внутренняя ошибка сервера'); 
+        }
     });
 
     app.post('/api/admin/order/delete', checkAdmin, async (req, res) => {
@@ -268,15 +405,19 @@ module.exports = function createServer(bot) {
 
             const uniqueUsers = await Order.distinct('userId');
             let successCount = 0;
+            let failCount = 0; 
             
             for (const uid of uniqueUsers) {
                 try {
                     if (imageBuffer) await bot.telegram.sendPhoto(uid, { source: imageBuffer }, { caption: text, parse_mode: 'Markdown' });
                     else await bot.telegram.sendMessage(uid, text, { parse_mode: 'Markdown' });
                     successCount++;
-                } catch(e) { }
+                } catch(e) {
+                    failCount++;
+                    console.error(`[Рассылка] Ошибка отправки юзеру ${uid}:`, e.message);
+                }
             }
-            res.json({ success: true, count: successCount });
+            res.json({ success: true, count: successCount, failCount: failCount });
         } catch (error) { 
             console.error('[API /api/admin/broadcast] ОШИБКА:', error);
             res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже'); 

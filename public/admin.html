@@ -5,286 +5,780 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Панель управления</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <!-- Подключаем библиотеку графиков Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     
     <style>
-        :root { --bg-color: #f5f5f5; --surface: #ffffff; --text-main: #000000; --text-muted: #666666; --border-color: #E5E5E5; --accent: #000000; }
-        body { font-family: 'Inter', sans-serif; background-color: var(--bg-color); color: var(--text-main); margin: 0; -webkit-font-smoothing: antialiased; }
-
-        .header { background: var(--surface); padding: 20px 24px; border-bottom: 1px solid var(--border-color); position: sticky; top: 0; z-index: 10; }
-        .header h1 { margin: 0; font-size: 20px; font-weight: 800; }
+        /* СВЕТЛАЯ ТЕМА */
+        :root { 
+            --bg: #F2F2F7; 
+            --surface: #FFFFFF; 
+            --text: #000000; 
+            --muted: #8E8E93; 
+            --border: #E5E5EA; 
+            --accent: #007AFF; 
+            --danger: #FF3B30;
+            --success: #34C759;
+            --warning: #FF9500;
+            --card-bg: #FFFFFF;
+            --nav-bg: rgba(255, 255, 255, 0.9);
+            --sheet-bg: #FFFFFF;
+            --chart-grid: #E5E5EA;
+        }
         
-        .tabs { display: flex; gap: 16px; margin-top: 16px; overflow-x: auto; padding-bottom: 4px; white-space: nowrap; }
-        .tab-btn { padding: 8px 16px; background: none; border: none; font-size: 14px; font-weight: 600; color: var(--text-muted); cursor: pointer; border-radius: 8px; transition: 0.2s; }
-        .tab-btn.active { background: var(--accent); color: #fff; }
-
-        .container { padding: 24px; max-width: 800px; margin: 0 auto; }
-        .tab-content { display: none; animation: fadeIn 0.3s; }
-        .tab-content.active { display: block; }
-
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
-
-        .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 24px; }
-        .stat-card { background: var(--surface); padding: 16px; border-radius: 12px; border: 1px solid var(--border-color); text-align: center; }
-        .stat-card span { display: block; font-size: 12px; color: var(--text-muted); font-weight: 600; text-transform: uppercase;}
-        .stat-card b { display: block; font-size: 24px; margin-top: 4px; }
-
-        .order-card { background: var(--surface); padding: 16px; border-radius: 12px; border: 1px solid var(--border-color); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; transition: 0.2s; }
-        .order-card:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
-        .order-info strong { display: block; font-size: 15px; margin-bottom: 4px; }
-        .order-info span { font-size: 13px; color: var(--text-muted); }
+        /* ТЕМНАЯ ТЕМА (OLED) */
+        body.dark-theme {
+            --bg: #000000; 
+            --surface: #1C1C1E; 
+            --text: #FFFFFF; 
+            --muted: #98989D; 
+            --border: #38383A; 
+            --accent: #0A84FF;
+            --danger: #FF453A;
+            --success: #32D74B;
+            --warning: #FF9F0A;
+            --card-bg: #1C1C1E;
+            --nav-bg: rgba(28, 28, 30, 0.9);
+            --sheet-bg: #1C1C1E;
+            --chart-grid: #38383A;
+        }
         
-        .badge { padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; text-transform: uppercase; white-space: nowrap;}
-        .badge.pending { background: #fff3cd; color: #856404; }
-        .badge.accepted { background: #d4edda; color: #155724; }
-        .badge.waitlist { background: #e2e3e5; color: #383d41; }
-        .badge.declined { background: #f8d7da; color: #721c24; }
-        .badge.completed { background: #cce5ff; color: #004085; }
-        .badge.awaiting_payment { background: #e0cffc; color: #43129c; }
+        body { 
+            font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); 
+            margin: 0; padding-bottom: 90px; 
+            -webkit-font-smoothing: antialiased; transition: background 0.3s, color 0.3s;
+        }
 
-        textarea { width: 100%; padding: 16px; border-radius: 12px; border: 1px solid var(--border-color); font-family: 'Inter'; font-size: 15px; min-height: 150px; margin-bottom: 16px; box-sizing: border-box; resize: vertical; }
-        button.btn-primary { width: 100%; padding: 14px; background: var(--accent); color: #fff; font-weight: 600; border: none; border-radius: 12px; cursor: pointer; font-size: 15px; transition: 0.2s; }
-        button.btn-primary:active { opacity: 0.8; }
+        .header { 
+            padding: 24px 20px 16px; position: sticky; top: 0; z-index: 10; 
+            background: var(--bg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+        }
+        .header h1 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.03em; }
+
+        .container { padding: 0 20px; max-width: 800px; margin: 0 auto; box-sizing: border-box;}
         
-        .loader { text-align: center; color: var(--text-muted); padding: 40px; font-weight: 500;}
+        .tab-content { display: none; opacity: 0; transform: scale(0.98); transition: opacity 0.3s ease, transform 0.3s ease; }
+        .tab-content.active { display: block; opacity: 1; transform: scale(1); }
 
-        .pagination { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 24px; }
-        .pagination span { font-size: 14px; font-weight: 600; color: var(--text-muted); }
+        /* БОТТОМ ПАНЕЛЬ (5 Вкладок) */
+        .bottom-nav {
+            position: fixed; bottom: 0; left: 0; width: 100%; 
+            background: var(--nav-bg); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+            border-top: 1px solid var(--border); display: flex; justify-content: space-between; 
+            padding: 10px 10px 24px; z-index: 50; box-sizing: border-box;
+        }
+        .nav-item {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: var(--muted); cursor: pointer; transition: 0.2s; width: 20%; gap: 4px;
+        }
+        .nav-item i { font-size: 22px; transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .nav-item span { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.02em; }
+        .nav-item.active { color: var(--accent); }
+        .nav-item.active i { transform: scale(1.15); }
 
-        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 100; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box;}
-        .modal { background: var(--surface); width: 100%; max-width: 500px; border-radius: 16px; padding: 24px; position: relative; max-height: 90vh; overflow-y: auto; animation: fadeIn 0.2s; }
-        .modal-close { position: absolute; top: 16px; right: 16px; background: none; border: none; font-size: 24px; color: var(--text-muted); cursor: pointer; }
-        .modal h2 { margin-top: 0; font-size: 20px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px; margin-bottom: 16px;}
-        .detail-row { margin-bottom: 12px; font-size: 14px; }
-        .detail-row span { color: var(--text-muted); display: block; font-size: 12px; text-transform: uppercase; margin-bottom: 2px;}
-        .modal-img { width: 100%; border-radius: 8px; margin-top: 12px; max-height: 300px; object-fit: contain; background: #f0f0f0; }
-        .modal-actions { margin-top: 24px; display: flex; flex-direction: column; gap: 10px; }
-        .btn-danger { background: #dc3545 !important; }
-        .btn-warning { background: #ffc107 !important; color: #000 !important; }
+        /* ЗАКАЗЫ: ФИЛЬТРЫ И ПОИСК */
+        .search-bar { position: relative; margin-bottom: 12px; }
+        .search-bar i { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 16px; }
+        .search-bar input { 
+            width: 100%; padding: 14px 16px 14px 44px; border-radius: 16px; border: none; 
+            background: var(--card-bg); color: var(--text); font-family: 'Inter'; font-size: 15px; 
+            box-sizing: border-box; outline: none; transition: 0.2s; box-shadow: 0 4px 12px rgba(0,0,0,0.02);
+        }
+        .search-bar input:focus { box-shadow: 0 0 0 2px var(--accent); }
+
+        .filters-scroll {
+            display: flex; gap: 8px; overflow-x: auto; padding-bottom: 16px; margin-bottom: 4px; white-space: nowrap;
+        }
+        .filters-scroll::-webkit-scrollbar { display: none; }
+        .filter-btn {
+            padding: 8px 16px; background: var(--card-bg); border: 1px solid var(--border);
+            border-radius: 20px; font-size: 13px; font-weight: 600; color: var(--text);
+            cursor: pointer; transition: 0.2s; display: flex; align-items: center; gap: 6px;
+        }
+        .filter-btn.active { background: var(--accent); color: #FFF; border-color: var(--accent); }
+
+        /* КАРТОЧКА ЗАКАЗА */
+        .order-card { 
+            background: var(--card-bg); padding: 18px; border-radius: 20px; 
+            margin-bottom: 12px; cursor: pointer; transition: 0.2s cubic-bezier(0.16, 1, 0.3, 1); 
+            box-shadow: 0 6px 16px rgba(0,0,0,0.03); display: flex; flex-direction: column; gap: 12px;
+        }
+        .order-card:active { transform: scale(0.97); }
+        .order-header { display: flex; justify-content: space-between; align-items: center; }
+        .order-user { display: flex; align-items: center; gap: 12px; }
+        .avatar-circle { 
+            width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #5E5CE6); 
+            display: flex; align-items: center; justify-content: center; color: #FFF; font-size: 16px; font-weight: 800;
+        }
+        .order-info strong { display: block; font-size: 16px; margin-bottom: 2px; letter-spacing: -0.01em;}
+        .order-info span { font-size: 12px; color: var(--muted); font-weight: 500;}
+        .order-price { font-size: 16px; font-weight: 800; color: var(--text); background: var(--bg); padding: 6px 10px; border-radius: 12px;}
+        
+        .order-details { display: flex; justify-content: space-between; align-items: center; }
+        .order-tags { font-size: 13px; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 6px;}
+        
+        .badge { padding: 4px 10px; border-radius: 10px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;}
+        .badge.pending { background: rgba(255, 149, 0, 0.15); color: var(--warning); }
+        .badge.awaiting_payment { background: rgba(175, 82, 222, 0.15); color: #AF52DE; }
+        .badge.accepted { background: rgba(52, 199, 89, 0.15); color: var(--success); }
+        .badge.waitlist { background: var(--bg); color: var(--muted); }
+        .badge.completed { background: rgba(0, 122, 255, 0.15); color: var(--accent); }
+        .badge.declined { background: rgba(255, 59, 48, 0.15); color: var(--danger); }
+
+        /* === ВКЛАДКА: СТАТИСТИКА И ГРАФИКИ === */
+        .chart-card {
+            background: var(--card-bg); border-radius: 20px; padding: 20px; 
+            margin-bottom: 20px; box-shadow: 0 8px 24px rgba(0,0,0,0.03); border: 1px solid var(--border);
+            width: 100%; box-sizing: border-box;
+        }
+        .chart-card h3 { margin: 0 0 16px 0; font-size: 18px; font-weight: 800; color: var(--text); }
+        .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+        .stat-card { 
+            background: var(--bg); padding: 16px 8px; border-radius: 16px; 
+            text-align: center; border: 1px solid var(--border);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .stat-icon { 
+            width: 32px; height: 32px; border-radius: 50%; background: rgba(10, 132, 255, 0.1); 
+            color: var(--accent); display: flex; align-items: center; justify-content: center; 
+            font-size: 14px; margin-bottom: 8px;
+        }
+        .stat-card span { font-size: 10px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;}
+        .stat-card b { font-size: 20px; margin-top: 4px; font-weight: 800; letter-spacing: -0.02em; color: var(--text);}
+        
+        /* ИСПРАВЛЕННАЯ СЕТКА ГРАФИКОВ (КОЛОНКОЙ ДЛЯ МОБИЛОК) */
+        .chart-row { display: flex; flex-direction: column; gap: 20px; } /* Было row, стало column */
+        .chart-half { 
+            background: var(--card-bg); border-radius: 20px; padding: 16px; 
+            box-shadow: 0 8px 24px rgba(0,0,0,0.03); border: 1px solid var(--border); 
+            width: 100%; box-sizing: border-box;
+        }
+        
+        /* Обязательный контейнер для Chart.js чтобы он не ломал размеры */
+        .chart-container { position: relative; height: 220px; width: 100%; display: flex; justify-content: center; align-items: center;}
+
+        textarea, input[type="number"] { 
+            width: 100%; padding: 16px; border-radius: 16px; border: none; 
+            background: var(--card-bg); color: var(--text); font-family: 'Inter'; font-size: 16px; 
+            box-sizing: border-box; outline: none; transition: 0.2s; box-shadow: 0 4px 12px rgba(0,0,0,0.02);
+        }
+        textarea:focus, input[type="number"]:focus { box-shadow: 0 0 0 2px var(--accent); }
+        textarea { min-height: 140px; resize: vertical; margin-bottom: 16px; }
+        
+        button.btn-primary { 
+            width: 100%; padding: 16px; background: var(--accent); color: #fff; font-weight: 700; 
+            border: none; border-radius: 16px; cursor: pointer; font-size: 16px; transition: 0.2s; 
+            display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 8px 16px rgba(10, 132, 255, 0.2);
+        }
+        button.btn-primary:active { transform: scale(0.96); opacity: 0.9; }
+        .btn-danger { background: var(--danger) !important; color: #fff !important; box-shadow: 0 8px 16px rgba(255, 59, 48, 0.2) !important; }
+        .btn-warning { background: var(--warning) !important; color: #fff !important; }
+
+        .loader { text-align: center; color: var(--muted); padding: 40px; font-weight: 600; font-size: 15px;}
+        .pagination { display: flex; justify-content: space-between; align-items: center; margin-top: 24px; padding-bottom: 24px;}
+        .pagination button { padding: 12px 20px; border-radius: 16px; background: var(--card-bg); border: none; color: var(--text); font-weight: 700; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.03); transition: 0.2s;}
+        .pagination button:active { transform: scale(0.95); }
+        .pagination span { font-size: 15px; font-weight: 600; color: var(--muted); }
+
+        /* ВЫЕЗЖАЮЩИЙ BOTTOM SHEET */
+        .sheet-overlay { 
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); 
+            z-index: 100; opacity: 0; visibility: hidden; transition: 0.3s ease;
+        }
+        .sheet-overlay.show { opacity: 1; visibility: visible; }
+        .bottom-sheet { 
+            position: fixed; bottom: -100%; left: 0; width: 100%; 
+            background: var(--sheet-bg); border-radius: 32px 32px 0 0; padding: 24px 24px 40px; 
+            box-sizing: border-box; z-index: 101; transition: 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            max-height: 90vh; overflow-y: auto; box-shadow: 0 -10px 40px rgba(0,0,0,0.2);
+        }
+        .sheet-overlay.show .bottom-sheet { bottom: 0; }
+        .sheet-handle { width: 40px; height: 5px; background: var(--muted); opacity: 0.5; border-radius: 10px; margin: 0 auto 20px; }
+        .bottom-sheet h2 { margin: 0 0 24px; font-size: 24px; font-weight: 800; letter-spacing: -0.02em;}
+        .detail-row { margin-bottom: 20px; font-size: 16px; font-weight: 500;}
+        .detail-row span { color: var(--muted); display: block; font-size: 12px; text-transform: uppercase; font-weight: 700; margin-bottom: 6px; letter-spacing: 0.05em;}
+        .sheet-img { width: 100%; border-radius: 16px; margin-top: 12px; max-height: 300px; object-fit: cover; }
+        .sheet-actions { margin-top: 32px; display: flex; flex-direction: column; gap: 12px; }
+
+        .settings-card, .bc-card { background: var(--card-bg); border-radius: 20px; padding: 24px; box-shadow: 0 8px 24px rgba(0,0,0,0.03); margin-bottom: 20px; border: 1px solid var(--border);}
+        .settings-card .icon-header { display: flex; align-items: center; gap: 16px; margin-bottom: 16px;}
+        .settings-card .icon-header i { font-size: 28px; color: var(--accent); }
+        .settings-card .icon-header h3 { margin: 0; font-size: 20px; font-weight: 800;}
+        .settings-card p { font-size: 15px; color: var(--muted); margin: 0 0 20px; line-height: 1.5;}
+        
+        .bc-upload { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 20px; cursor: pointer; color: var(--accent); font-weight: 700; background: rgba(10, 132, 255, 0.1); padding: 16px; border-radius: 16px; transition: 0.2s;}
+        .bc-upload:active { transform: scale(0.98); }
+        #bc-image-upload { display: none; }
     </style>
 </head>
 <body>
     <div class="header">
-        <h1>Панель управления</h1>
-        <div class="tabs">
-            <button class="tab-btn active" onclick="switchTab('dashboard')">Заказы</button>
-            <button class="tab-btn" onclick="switchTab('broadcast')">Рассылка</button>
-            <button class="tab-btn" onclick="switchTab('banned')">Заблокированные</button>
-        </div>
+        <h1 id="page-title">Заказы</h1>
     </div>
 
     <div class="container">
-        <!-- ТАБ: ДАШБОРД -->
+        
+        <!-- ТАБ 1: ЗАКАЗЫ (Только список) -->
         <div id="dashboard" class="tab-content active">
-            <div class="stats-grid" id="stats-container"></div>
-            <h3>Список заказов</h3>
-            <div id="orders-container"><div class="loader">Загрузка данных...</div></div>
-            
-            <!-- Блок пагинации -->
+            <div class="search-bar">
+                <i class="fa-solid fa-search"></i>
+                <input type="text" id="search-input" placeholder="Поиск по нику или ID...">
+            </div>
+
+            <!-- ФИЛЬТРЫ -->
+            <div class="filters-scroll" id="filters-container">
+                <button class="filter-btn active" data-filter="all">Все</button>
+                <button class="filter-btn" data-filter="pending">🟡 Новые</button>
+                <button class="filter-btn" data-filter="active">🟢 В работе</button>
+                <button class="filter-btn" data-filter="completed">✨ Завершенные</button>
+                <button class="filter-btn" data-filter="waitlist">🟠 Очередь</button>
+            </div>
+
+            <div id="orders-container"><div class="loader"><i class="fa-solid fa-spinner fa-spin"></i> Загрузка...</div></div>
             <div id="pagination" class="pagination"></div>
         </div>
 
-        <!-- ТАБ: РАССЫЛКА -->
-        <div id="broadcast" class="tab-content">
-            <h3>Рассылка по клиентам</h3>
-            <p style="font-size:14px; color:#666; margin-bottom:16px;">Сообщение будет отправлено всем пользователям.</p>
+        <!-- ТАБ 2: СТАТИСТИКА И ГРАФИКИ -->
+        <div id="statistics" class="tab-content">
             
-            <!-- НОВОЕ: Загрузка картинки для рассылки -->
-            <div id="bc-upload-wrapper" style="border: 2px dashed var(--border-color); border-radius: 12px; padding: 20px; text-align: center; cursor: pointer; position: relative; margin-bottom: 16px; transition: 0.2s;">
-                <input type="file" id="bc-image-upload" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;" accept="image/jpeg, image/png, image/webp">
-                <div style="font-size: 14px; color: var(--text-muted); font-weight: 500;">
-                    <span style="display: block; font-size: 24px; margin-bottom: 4px;">📸</span>
-                    Прикрепить картинку (опционально)
+            <!-- НОВЫЕ ФИЛЬТРЫ ВРЕМЕНИ ДЛЯ СТАТИСТИКИ -->
+            <div class="filters-scroll" id="stat-filters-container" style="margin-bottom: 20px;">
+                <button class="filter-btn active" data-period="7">7 дней</button>
+                <button class="filter-btn" data-period="30">30 дней</button>
+                <button class="filter-btn" data-period="all">За всё время</button>
+            </div>
+
+            <h3 style="margin: 0 0 16px; font-size: 18px; font-weight: 800;">Доход (Завершенные)</h3>
+            <div class="stats-grid" id="stats-finance">
+                <div class="stat-card"><div class="stat-icon"><i class="fa-solid fa-hryvnia-sign"></i></div><span>UAH</span><b id="tot-uah">0</b></div>
+                <div class="stat-card"><div class="stat-icon" style="background:rgba(52, 199, 89, 0.1); color:var(--success);"><i class="fa-brands fa-usps"></i></div><span>USDT</span><b id="tot-usdt" style="color:var(--success);">0</b></div>
+                <div class="stat-card"><div class="stat-icon" style="background:rgba(255, 149, 0, 0.1); color:var(--warning);"><i class="fa-solid fa-star"></i></div><span>Stars</span><b id="tot-stars" style="color:var(--warning);">0</b></div>
+            </div>
+
+            <div class="chart-card">
+                <h3 id="rev-title">Выручка (UAH)</h3>
+                <div class="chart-container">
+                    <canvas id="revenueChart"></canvas>
                 </div>
             </div>
-            
-            <div id="bc-preview-container" style="display: none; position: relative; margin-bottom: 16px;">
-                <img id="bc-image-preview" style="width: 100%; border-radius: 12px; max-height: 250px; object-fit: cover;">
-                <button id="bc-remove-image" style="position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,0.7); color: white; border: none; border-radius: 50%; width: 30px; height: 30px; cursor: pointer;">✕</button>
-            </div>
 
-            <textarea id="broadcast-text" placeholder="Пример: Привет! Я открыла 5 новых слотов..."></textarea>
-            <button class="btn-primary" id="send-broadcast">ОТПРАВИТЬ ВСЕМ</button>
+            <!-- ИСПРАВЛЕННАЯ СЕТКА: ТЕПЕРЬ ОНИ ДРУГ ПОД ДРУГОМ -->
+            <div class="chart-row">
+                <div class="chart-half">
+                    <h3 style="font-size:15px; margin: 0 0 12px; text-align:center;">Статусы заказов</h3>
+                    <div class="chart-container">
+                        <canvas id="statusChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-half">
+                    <h3 style="font-size:15px; margin: 0 0 12px; text-align:center;">Топ форматов</h3>
+                    <div class="chart-container">
+                        <canvas id="formatChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div style="height: 40px;"></div> <!-- Отступ снизу -->
         </div>
 
-        <!-- ТАБ: ЗАБЛОКИРОВАННЫЕ -->
+        <!-- ТАБ 3: РАССЫЛКА -->
+        <div id="broadcast" class="tab-content">
+            <div class="bc-card">
+                <h3 style="margin: 0 0 8px; font-size: 20px; font-weight: 800;">Создать рассылку</h3>
+                <p style="color: var(--muted); font-size: 15px; margin: 0 0 24px; line-height: 1.4;">Мгновенное уведомление всем клиентам из базы. Идеально для анонса свободных слотов.</p>
+                
+                <label class="bc-upload" id="bc-upload-wrapper">
+                    <i class="fa-regular fa-image"></i>
+                    <span>Прикрепить картинку</span>
+                    <input type="file" id="bc-image-upload" accept="image/jpeg, image/png, image/webp">
+                </label>
+                
+                <div id="bc-preview-container" style="display: none; position: relative; margin-bottom: 24px;">
+                    <img id="bc-image-preview" style="width: 100%; border-radius: 16px; max-height: 250px; object-fit: cover;">
+                    <button id="bc-remove-image" style="position: absolute; top: 12px; right: 12px; background: rgba(0,0,0,0.6); backdrop-filter: blur(4px); color: white; border: none; border-radius: 50%; width: 36px; height: 36px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 16px;"><i class="fa-solid fa-times"></i></button>
+                </div>
+
+                <textarea id="broadcast-text" placeholder="Введите текст сообщения..."></textarea>
+                <button class="btn-primary" id="send-broadcast"><i class="fa-solid fa-paper-plane"></i> Отправить всем</button>
+            </div>
+        </div>
+
+        <!-- ТАБ 4: ЧС -->
         <div id="banned" class="tab-content">
-            <h3>Черный список</h3>
-            <div id="banned-container"><div class="loader">Загрузка данных...</div></div>
+            <div class="search-bar">
+                <i class="fa-solid fa-search"></i>
+                <input type="text" id="banned-search" placeholder="Поиск забаненного юзера...">
+            </div>
+            <div id="banned-container"><div class="loader">Загрузка...</div></div>
+        </div>
+
+        <!-- ТАБ 5: НАСТРОЙКИ -->
+        <div id="settings" class="tab-content">
+            <div class="settings-card">
+                <div class="icon-header">
+                    <i class="fa-solid fa-sliders"></i>
+                    <h3>Лимит очереди</h3>
+                </div>
+                <p>Максимальное количество активных заказов. Если их станет больше, новые заказы будут попадать в "Лист ожидания".</p>
+                
+                <div style="display: flex; gap: 16px;">
+                    <input type="number" id="max-slots-input" min="1" max="50" placeholder="Например: 3" style="margin: 0; font-size: 18px; font-weight: 700; text-align: center;">
+                    <button class="btn-primary" style="width: 140px; box-shadow: none;" onclick="saveSettings()">Сохранить</button>
+                </div>
+            </div>
         </div>
     </div>
 
-    <!-- МОДАЛЬНОЕ ОКНО -->
-    <div id="order-modal" class="modal-overlay">
-        <div class="modal">
-            <button class="modal-close" onclick="closeModal()">×</button>
+    <!-- БОТТОМ НАВИГАЦИЯ (5 КНОПОК) -->
+    <div class="bottom-nav">
+        <div class="nav-item active" onclick="switchTab('dashboard', 'Заказы', this)">
+            <i class="fa-solid fa-inbox"></i><span>Заказы</span>
+        </div>
+        <div class="nav-item" onclick="switchTab('statistics', 'Аналитика', this)">
+            <i class="fa-solid fa-chart-pie"></i><span>Стата</span>
+        </div>
+        <div class="nav-item" onclick="switchTab('broadcast', 'Рассылка', this)">
+            <i class="fa-solid fa-paper-plane"></i><span>Рассылка</span>
+        </div>
+        <div class="nav-item" onclick="switchTab('banned', 'Черный список', this)">
+            <i class="fa-solid fa-user-slash"></i><span>Бан-лист</span>
+        </div>
+        <div class="nav-item" onclick="switchTab('settings', 'Настройки', this)">
+            <i class="fa-solid fa-gear"></i><span>Настройки</span>
+        </div>
+    </div>
+
+    <!-- BOTTOM SHEET ДЛЯ ЗАКАЗА -->
+    <div id="order-sheet-overlay" class="sheet-overlay" onclick="closeSheet(event)">
+        <div class="bottom-sheet" id="order-sheet">
+            <div class="sheet-handle"></div>
             <h2>Детали заказа</h2>
-            <div id="modal-content"></div>
-            <div class="modal-actions">
-                <button id="btn-delete" class="btn-primary btn-danger">🗑 Удалить заказ</button>
-                <button id="btn-ban" class="btn-primary">⛔ Заблокировать пользователя</button>
+            <div id="sheet-content"></div>
+            <div class="sheet-actions">
+                <button id="btn-delete" class="btn-primary btn-danger"><i class="fa-solid fa-trash"></i> Удалить заказ</button>
+                <button id="btn-ban" class="btn-primary" style="background: #38383A; box-shadow: none;"><i class="fa-solid fa-ban"></i> Заблокировать юзера</button>
             </div>
         </div>
     </div>
 
     <script>
         const tg = window.Telegram.WebApp;
-        tg.ready(); tg.expand();
+        tg.expand();
+
+        let isDarkTheme = false;
+        function applyTheme() {
+            if (tg.colorScheme === 'dark') {
+                document.body.classList.add('dark-theme');
+                tg.setHeaderColor('#000000'); tg.setBackgroundColor('#000000');
+                isDarkTheme = true;
+            } else {
+                document.body.classList.remove('dark-theme');
+                tg.setHeaderColor('#F2F2F7'); tg.setBackgroundColor('#F2F2F7');
+                isDarkTheme = false;
+            }
+            // Обновляем цвета графиков
+            Chart.defaults.color = isDarkTheme ? '#98989D' : '#8E8E93';
+            Chart.defaults.borderColor = isDarkTheme ? '#38383A' : '#E5E5EA';
+        }
+        applyTheme();
+        tg.onEvent('themeChanged', applyTheme);
 
         let allOrders = [];
+        let currentFilteredOrders = [];
+        let allBanned = [];
         let bannedUsersIds = [];
-        let currentSelectedOrder = null;
         let currentPage = 1;
+        let currentFilter = 'all';
+
+        // Глобальные переменные для графиков
+        let revChartInstance, statChartInstance, fmtChartInstance;
+        let currentStatPeriod = '7'; // Период статистики по умолчанию
 
         const STATUS_MAP = {
-            'pending': { text: '🟡 На рассмотрении', class: 'pending' },
-            'awaiting_payment': { text: '🟣 Ожидание оплаты', class: 'awaiting_payment' },
-            'accepted': { text: '🟢 В работе', class: 'accepted' },
-            'waitlist': { text: '🟠 В очереди', class: 'waitlist' },
-            'completed': { text: '✨ Завершен', class: 'completed' },
-            'declined': { text: '🔴 Отклонен', class: 'declined' },
-            'cancelled_by_client': { text: '❌ Отменен клиентом', class: 'declined' }
+            'pending': { text: 'Новый', icon: 'fa-star', class: 'pending' },
+            'awaiting_payment': { text: 'Ждет оплату', icon: 'fa-wallet', class: 'awaiting_payment' },
+            'accepted': { text: 'В работе', icon: 'fa-paintbrush', class: 'accepted' },
+            'waitlist': { text: 'В очереди', icon: 'fa-list-ol', class: 'waitlist' },
+            'completed': { text: 'Завершен', icon: 'fa-check', class: 'completed' },
+            'declined': { text: 'Отклонен', icon: 'fa-xmark', class: 'declined' },
+            'cancelled_by_client': { text: 'Отменен', icon: 'fa-user-xmark', class: 'declined' }
         };
 
-        function switchTab(tabId) {
+        function switchTab(tabId, title, element) {
+            tg.HapticFeedback.impactOccurred('light');
             document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
-            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            
             document.getElementById(tabId).classList.add('active');
-            event.target.classList.add('active');
+            element.classList.add('active');
+            document.getElementById('page-title').innerText = title;
+            
+            if(tabId === 'settings') loadSettings();
+            if(tabId === 'statistics') loadStatistics();
         }
 
         async function apiRequest(endpoint, bodyData = {}) {
-    let initData = tg.initData;
-    
-    if (!initData) {
-        const fallbackId = prompt("Тестовый режим (вне ТГ). ID админа:");
-        if (!fallbackId) throw new Error("Требуется ID");
-        initData = `user=${encodeURIComponent(JSON.stringify({ id: parseInt(fallbackId) }))}&hash=TEST_MODE`;
-    }
-    
-    bodyData.initData = initData;
+            let initData = tg.initData;
+            if (!initData) {
+                const fallbackId = prompt("Тестовый режим. ID админа:");
+                if (!fallbackId) throw new Error("Требуется ID");
+                initData = `user=${encodeURIComponent(JSON.stringify({ id: parseInt(fallbackId) }))}&hash=TEST_MODE`;
+            }
+            bodyData.initData = initData;
 
-    const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(bodyData)
-    });
-    if (!res.ok) throw new Error('Ошибка доступа или сервера');
-    return res.json();
-}
+            const res = await fetch(endpoint, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bodyData)
+            });
+            if (!res.ok) throw new Error('Ошибка сервера');
+            return res.json();
+        }
+
+        // --- ЛОГИКА ЗАКАЗОВ ---
+        document.querySelectorAll('#filters-container .filter-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                tg.HapticFeedback.impactOccurred('light');
+                document.querySelectorAll('#filters-container .filter-btn').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                currentFilter = this.getAttribute('data-filter');
+                applyFilters();
+            });
+        });
+
+        document.getElementById('search-input').addEventListener('input', applyFilters);
+
+        function applyFilters() {
+            const query = document.getElementById('search-input').value.toLowerCase();
+            
+            currentFilteredOrders = allOrders.filter(o => {
+                const matchesSearch = (o.username && o.username.toLowerCase().includes(query)) || 
+                                      o._id.toString().toLowerCase().includes(query);
+                
+                let matchesStatus = true;
+                if (currentFilter === 'pending') matchesStatus = o.status === 'pending';
+                if (currentFilter === 'active') matchesStatus = ['accepted', 'awaiting_payment'].includes(o.status);
+                if (currentFilter === 'completed') matchesStatus = o.status === 'completed';
+                if (currentFilter === 'waitlist') matchesStatus = o.status === 'waitlist';
+
+                return matchesSearch && matchesStatus;
+            });
+            
+            renderOrdersList(currentFilteredOrders);
+        }
+
+        function renderOrdersList(ordersToRender) {
+            if (ordersToRender.length === 0) {
+                document.getElementById('orders-container').innerHTML = '<div class="loader">Список пуст</div>';
+                return;
+            }
+
+            const html = ordersToRender.map(o => {
+                const status = STATUS_MAP[o.status] || { text: o.status, icon: 'fa-circle', class: 'pending' };
+                const isBanned = bannedUsersIds.includes(o.userId) ? ' <i class="fa-solid fa-ban" style="color:var(--danger);"></i>' : '';
+                const price = o.priceUah || o.price || 0;
+                const avatarLetter = (o.username ? o.username.replace('@','').charAt(0) : '?').toUpperCase();
+                
+                return `
+                <div class="order-card" onclick="openSheet('${o._id}')">
+                    <div class="order-header">
+                        <div class="order-user">
+                            <div class="avatar-circle">${avatarLetter}</div>
+                            <div class="order-info">
+                                <strong>${o.username || 'Без имени'}${isBanned}</strong>
+                                <span>${new Date(o.createdAt).toLocaleDateString('ru-RU')} • ID: ${o._id.toString().slice(-5)}</span>
+                            </div>
+                        </div>
+                        <div class="order-price">${price} ₴</div>
+                    </div>
+                    <div class="order-details">
+                        <div class="order-tags"><i class="fa-solid fa-layer-group"></i> ${o.format}</div>
+                        <div class="badge ${status.class}"><i class="fa-solid ${status.icon}"></i> ${status.text}</div>
+                    </div>
+                </div>
+            `}).join('');
+            document.getElementById('orders-container').innerHTML = html;
+        }
 
         async function loadDashboard(page = 1) {
             currentPage = page;
+            document.getElementById('orders-container').innerHTML = '<div class="loader"><i class="fa-solid fa-spinner fa-spin"></i> Загрузка...</div>';
+            
             try {
                 const data = await apiRequest('/api/admin/dashboard', { page: currentPage });
                 allOrders = data.orders;
                 bannedUsersIds = data.bannedUsersIds; 
+                allBanned = data.bannedUsersList;
                 
-                document.getElementById('stats-container').innerHTML = `
-                    <div class="stat-card"><span>Всего</span><b>${data.stats.totalOrders}</b></div>
-                    <div class="stat-card"><span>В работе</span><b>${data.stats.activeCount}</b></div>
-                    <div class="stat-card"><span>Очередь</span><b>${data.stats.waitlistCount}</b></div>
-                `;
-
-                const ordersHtml = allOrders.map(o => {
-                    const status = STATUS_MAP[o.status] || { text: o.status, class: 'pending' };
-                    const isBanned = bannedUsersIds.includes(o.userId) ? ' <span style="color:red;">[ЗАБАНЕН]</span>' : '';
-                    return `
-                    <div class="order-card" onclick="openModal('${o._id}')">
-                        <div class="order-info">
-                            <strong>${o.username || 'Без имени'}${isBanned}</strong>
-                            <span>${o.format} | ${new Date(o.createdAt).toLocaleDateString('ru-RU')}</span>
-                        </div>
-                        <div class="badge ${status.class}">${status.text}</div>
-                    </div>
-                `}).join('');
-                document.getElementById('orders-container').innerHTML = ordersHtml || '<div class="loader">Заказов пока нет</div>';
+                applyFilters();
 
                 let pageHtml = '';
                 if (data.currentPage > 1) {
-                    pageHtml += `<button class="tab-btn active" onclick="loadDashboard(${data.currentPage - 1})">⬅️ Назад</button>`;
-                }
+                    pageHtml += `<button onclick="loadDashboard(${data.currentPage - 1})"><i class="fa-solid fa-chevron-left"></i> Назад</button>`;
+                } else { pageHtml += `<div></div>`; } 
+                
                 pageHtml += `<span>Стр. ${data.currentPage} из ${data.totalPages || 1}</span>`;
+                
                 if (data.currentPage < data.totalPages) {
-                    pageHtml += `<button class="tab-btn active" onclick="loadDashboard(${data.currentPage + 1})">Вперед ➡️</button>`;
-                }
+                    pageHtml += `<button onclick="loadDashboard(${data.currentPage + 1})">Вперед <i class="fa-solid fa-chevron-right"></i></button>`;
+                } else { pageHtml += `<div></div>`; }
                 document.getElementById('pagination').innerHTML = pageHtml;
 
-                const bannedHtml = data.bannedUsersList.map(u => `
-                    <div class="order-card" style="cursor: default;">
-                        <div class="order-info">
-                            <strong>${u.username}</strong>
-                            <span>ID: ${u.userId} | Блокировка: ${new Date(u.bannedAt).toLocaleDateString('ru-RU')}</span>
-                        </div>
-                        <button class="btn-primary btn-warning" style="width: auto; padding: 8px 16px; font-size: 13px;" onclick="toggleBan(${u.userId}, false)">Разблокировать</button>
-                    </div>
-                `).join('');
-                document.getElementById('banned-container').innerHTML = bannedHtml || '<div class="loader">Черный список пуст</div>';
-
             } catch (err) {
-                document.getElementById('orders-container').innerHTML = `<div class="loader" style="color:red;">❌ ${err.message}</div>`;
+                document.getElementById('orders-container').innerHTML = `<div class="loader" style="color:var(--danger);">❌ ${err.message}</div>`;
             }
         }
 
-        function openModal(orderId) {
-            currentSelectedOrder = allOrders.find(o => o._id === orderId);
-            if (!currentSelectedOrder) return;
-            const o = currentSelectedOrder;
+        // --- ЛОГИКА ГРАФИКОВ (СТАТИСТИКА) ---
+        
+        // Кнопки фильтров по времени (7, 30, все)
+        document.querySelectorAll('#stat-filters-container .filter-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                tg.HapticFeedback.impactOccurred('light');
+                document.querySelectorAll('#stat-filters-container .filter-btn').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                currentStatPeriod = this.getAttribute('data-period');
+                
+                // Меняем заголовок графика
+                let titleStr = 'Выручка (UAH)';
+                if (currentStatPeriod === '7') titleStr += ' за 7 дней';
+                if (currentStatPeriod === '30') titleStr += ' за 30 дней';
+                if (currentStatPeriod === 'all') titleStr += ' по месяцам';
+                document.getElementById('rev-title').innerText = titleStr;
+
+                loadStatistics();
+            });
+        });
+
+        async function loadStatistics() {
+            try {
+                const data = await apiRequest('/api/admin/statistics', { period: currentStatPeriod });
+                
+                // Заполняем цифры финансов
+                document.getElementById('tot-uah').innerText = data.totals.totalUah;
+                document.getElementById('tot-usdt').innerText = data.totals.totalUsdt.toFixed(1);
+                document.getElementById('tot-stars').innerText = data.totals.totalStars;
+
+                const primaryColor = isDarkTheme ? '#0A84FF' : '#007AFF';
+                const successColor = isDarkTheme ? '#32D74B' : '#34C759';
+                const warningColor = isDarkTheme ? '#FF9F0A' : '#FF9500';
+
+                // 1. График Выручки (Line)
+                if(revChartInstance) revChartInstance.destroy();
+                const ctxRev = document.getElementById('revenueChart').getContext('2d');
+                
+                const gradient = ctxRev.createLinearGradient(0, 0, 0, 200);
+                gradient.addColorStop(0, isDarkTheme ? 'rgba(10, 132, 255, 0.4)' : 'rgba(0, 122, 255, 0.2)');
+                gradient.addColorStop(1, 'rgba(10, 132, 255, 0)');
+
+                let revLabels = data.dates;
+                if (currentStatPeriod !== 'all') {
+                    revLabels = data.dates.map(d => d.slice(5)); // Отрезаем год для красоты, если это дни
+                }
+
+                revChartInstance = new Chart(ctxRev, {
+                    type: 'line',
+                    data: {
+                        labels: revLabels,
+                        datasets: [{
+                            label: 'Выручка (₴)',
+                            data: data.dates.map(d => data.revenueByDate[d]),
+                            borderColor: primaryColor,
+                            backgroundColor: gradient,
+                            borderWidth: 3,
+                            fill: true,
+                            tension: 0.4,
+                            pointBackgroundColor: primaryColor,
+                            pointBorderColor: '#fff',
+                            pointBorderWidth: 2,
+                            pointRadius: 4
+                        }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            x: { grid: { display: false } },
+                            y: { beginAtZero: true, border: { dash: [4, 4] } }
+                        }
+                    }
+                });
+
+                // 2. Статусы (Doughnut)
+                if(statChartInstance) statChartInstance.destroy();
+                const ctxStat = document.getElementById('statusChart').getContext('2d');
+                statChartInstance = new Chart(ctxStat, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['В работе', 'Очередь', 'Завершены'],
+                        datasets: [{
+                            data: [
+                                (data.statusCounts['accepted']||0) + (data.statusCounts['awaiting_payment']||0),
+                                data.statusCounts['waitlist'] || 0,
+                                data.statusCounts['completed'] || 0
+                            ],
+                            backgroundColor: [primaryColor, warningColor, successColor],
+                            borderWidth: 0,
+                            hoverOffset: 4
+                        }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, padding: 10, font: { size: 10 } } } },
+                        cutout: '70%'
+                    }
+                });
+
+                // 3. Топ форматов (Bar)
+                if(fmtChartInstance) fmtChartInstance.destroy();
+                const ctxFmt = document.getElementById('formatChart').getContext('2d');
+                const formatLabels = Object.keys(data.formatCounts);
+                const formatData = Object.values(data.formatCounts);
+                
+                fmtChartInstance = new Chart(ctxFmt, {
+                    type: 'bar',
+                    data: {
+                        labels: formatLabels.length ? formatLabels : ['Нет данных'],
+                        datasets: [{
+                            data: formatData.length ? formatData : [0],
+                            backgroundColor: primaryColor,
+                            borderRadius: 6
+                        }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            x: { grid: { display: false }, ticks: { font: {size: 10} } },
+                            y: { display: false }
+                        }
+                    }
+                });
+
+            } catch (err) {
+                console.error('Ошибка графиков:', err);
+            }
+        }
+
+        // --- ОСТАЛЬНЫЕ ФУНКЦИИ ---
+        function openSheet(orderId) {
+            tg.HapticFeedback.impactOccurred('light');
+            const o = allOrders.find(x => x._id === orderId);
+            if (!o) return;
+            
             const status = STATUS_MAP[o.status] || { text: o.status };
             const isBanned = bannedUsersIds.includes(o.userId);
 
             let html = `
-                <div class="detail-row"><span>Клиент</span> ${o.username} (ID: ${o.userId})</div>
+                <div class="detail-row"><span>Клиент</span> <b>${o.username}</b> (ID: ${o.userId})</div>
                 <div class="detail-row"><span>Статус</span> ${status.text}</div>
-                <div class="detail-row"><span>Формат</span> ${o.format}</div>
-                <div class="detail-row"><span>Покрас</span> ${o.color}</div>
+                <div class="detail-row"><span>Срочность</span> ${o.isUrgent ? '<b style="color:var(--warning)">⚡️ Да (Вне очереди)</b>' : 'Обычная'}</div>
                 <div class="detail-row"><span>ТЗ / Описание</span> ${o.description || '<i>Нет описания</i>'}</div>
             `;
-            if (o.imageBase64) html += `<div class="detail-row"><span>Референс</span><img src="${o.imageBase64}" class="modal-img"></div>`;
+            if (o.imageBase64) html += `<div class="detail-row"><span>Референс</span><img src="${o.imageBase64}" class="sheet-img"></div>`;
             
             if (o.rating > 0) {
-                html += `<div class="detail-row" style="margin-top: 16px;"><span>Отзыв клиента</span> ${'⭐️'.repeat(o.rating)}<br><i>${o.reviewText || 'Без текста'}</i></div>`;
+                html += `<div class="detail-row" style="margin-top: 24px; padding-top:20px; border-top:1px solid var(--border);"><span>Отзыв клиента</span> <span style="color:var(--warning); font-size:18px; margin-bottom:8px;">${'⭐️'.repeat(o.rating)}</span><i style="color:var(--text); display:block;">"${o.reviewText || 'Без текста'}"</i></div>`;
             }
             if (o.tipAmount > 0) {
-                html += `<div class="detail-row"><span>Оставленные Чаевые</span> <b>${o.tipAmount} ⭐️ Telegram Stars</b></div>`;
+                html += `<div class="detail-row" style="margin-top: 16px; background: rgba(255, 149, 0, 0.1); padding: 16px; border-radius: 16px;"><span>Чаевые</span> <b style="color:var(--warning); font-size:18px;">${o.tipAmount} ⭐️ Stars</b></div>`;
             }
 
-            document.getElementById('modal-content').innerHTML = html;
+            document.getElementById('sheet-content').innerHTML = html;
             document.getElementById('btn-delete').onclick = () => deleteOrder(o._id);
             
             const banBtn = document.getElementById('btn-ban');
             if (isBanned) {
-                banBtn.innerText = '✅ Разблокировать пользователя';
+                banBtn.innerHTML = '<i class="fa-solid fa-unlock"></i> Разблокировать';
                 banBtn.className = 'btn-primary btn-warning';
                 banBtn.onclick = () => toggleBan(o.userId, false);
             } else {
-                banBtn.innerText = '⛔ Заблокировать пользователя';
+                banBtn.innerHTML = '<i class="fa-solid fa-ban"></i> Заблокировать пользователя';
                 banBtn.className = 'btn-primary';
-                banBtn.style.background = '#343a40';
+                banBtn.style.background = '#38383A';
+                banBtn.style.boxShadow = 'none';
                 banBtn.onclick = () => toggleBan(o.userId, true);
             }
 
-            document.getElementById('order-modal').style.display = 'flex';
+            document.getElementById('order-sheet-overlay').classList.add('show');
         }
 
-        function closeModal() { document.getElementById('order-modal').style.display = 'none'; currentSelectedOrder = null; }
+        function closeSheet(e) {
+            if (e && e.target !== document.getElementById('order-sheet-overlay')) return;
+            document.getElementById('order-sheet-overlay').classList.remove('show'); 
+        }
 
         async function deleteOrder(orderId) {
-            if (!confirm("Вы уверены, что хотите навсегда удалить этот заказ?")) return;
-            try { await apiRequest('/api/admin/order/delete', { orderId }); closeModal(); loadDashboard(currentPage); } 
-            catch (err) { alert(err.message); }
+            tg.showConfirm("Удалить этот заказ навсегда?", async (confirmed) => {
+                if(!confirmed) return;
+                try { 
+                    await apiRequest('/api/admin/order/delete', { orderId }); 
+                    closeSheet(); loadDashboard(currentPage); 
+                } catch (err) { tg.showAlert(err.message); }
+            });
         }
 
         async function toggleBan(userId, ban) {
             const actionText = ban ? "заблокировать" : "разблокировать";
-            if (!confirm(`Вы уверены, что хотите ${actionText} этого пользователя?`)) return;
-            try { await apiRequest('/api/admin/user/toggle-ban', { targetUserId: userId, ban }); closeModal(); loadDashboard(currentPage); } 
-            catch (err) { alert(err.message); }
+            tg.showConfirm(`Вы уверены, что хотите ${actionText} пользователя?`, async (confirmed) => {
+                if(!confirmed) return;
+                try { 
+                    await apiRequest('/api/admin/user/toggle-ban', { targetUserId: userId, ban }); 
+                    closeSheet(); loadDashboard(currentPage); 
+                } catch (err) { tg.showAlert(err.message); }
+            });
         }
 
-        let broadcastImageBase64 = null;
+        // Поиск в ЧС
+        document.getElementById('banned-search').addEventListener('input', function(e) {
+            const query = e.target.value.toLowerCase();
+            const filtered = allBanned.filter(u => 
+                (u.username && u.username.toLowerCase().includes(query)) ||
+                u.userId.toString().toLowerCase().includes(query)
+            );
+            
+            const bannedHtml = filtered.map(u => {
+                const avatarLetter = (u.username ? u.username.charAt(1) : '?').toUpperCase();
+                return `
+                <div class="order-card" style="cursor: default;">
+                    <div class="order-header">
+                        <div class="order-user">
+                            <div class="avatar-circle" style="background:var(--danger);">${avatarLetter}</div>
+                            <div class="order-info">
+                                <strong>${u.username}</strong>
+                                <span>ID: ${u.userId} • Забанен: ${new Date(u.bannedAt).toLocaleDateString('ru-RU')}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <button class="btn-primary btn-warning" style="margin-top:16px;" onclick="toggleBan(${u.userId}, false)"><i class="fa-solid fa-unlock"></i> Разблокировать</button>
+                </div>
+            `}).join('');
+            document.getElementById('banned-container').innerHTML = bannedHtml || '<div class="loader">Черный список пуст</div>';
+        });
 
+        async function loadSettings() {
+            try {
+                const res = await apiRequest('/api/admin/settings');
+                document.getElementById('max-slots-input').value = res.maxSlots || 3;
+            } catch(e) {}
+        }
+        
+        async function saveSettings() {
+            tg.HapticFeedback.impactOccurred('medium');
+            const val = document.getElementById('max-slots-input').value;
+            if(!val || val < 1) return;
+            try {
+                await apiRequest('/api/admin/settings/update', { maxSlots: parseInt(val) });
+                tg.HapticFeedback.notificationOccurred('success');
+                tg.showAlert('✅ Лимит слотов обновлен!');
+            } catch(e) { tg.showAlert('❌ Ошибка сохранения'); }
+        }
+
+        // РАССЫЛКА
+        let broadcastImageBase64 = null;
         document.getElementById('bc-image-upload').addEventListener('change', function(e) {
+            tg.HapticFeedback.impactOccurred('light');
             const file = e.target.files[0];
             if (!file) return;
             const reader = new FileReader();
@@ -311,29 +805,37 @@
         });
 
         document.getElementById('bc-remove-image').addEventListener('click', () => {
+            tg.HapticFeedback.impactOccurred('light');
             document.getElementById('bc-image-upload').value = '';
             broadcastImageBase64 = null;
-            document.getElementById('bc-upload-wrapper').style.display = 'block';
+            document.getElementById('bc-upload-wrapper').style.display = 'flex';
             document.getElementById('bc-preview-container').style.display = 'none';
         });
 
         document.getElementById('send-broadcast').addEventListener('click', async () => {
             const text = document.getElementById('broadcast-text').value.trim();
-            if (!text && !broadcastImageBase64) return alert('Введите текст сообщения или прикрепите фото!');
+            if (!text && !broadcastImageBase64) return tg.showAlert('Введите текст или прикрепите фото!');
             
+            tg.HapticFeedback.impactOccurred('medium');
             const btn = document.getElementById('send-broadcast');
-            btn.innerText = 'ОТПРАВКА...'; btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Отправка...'; btn.disabled = true;
 
             try {
                 const result = await apiRequest('/api/admin/broadcast', { text, imageBase64: broadcastImageBase64 });
-                alert(`✅ Рассылка успешно отправлена!\nПолучили сообщение: ${result.count} чел.`);
+                tg.HapticFeedback.notificationOccurred('success');
+                tg.showAlert(`✅ Рассылка успешно отправлена!\nДоставлено: ${result.count} пользователям.`);
 
                 document.getElementById('broadcast-text').value = '';
                 document.getElementById('bc-remove-image').click();
-            } catch (err) { alert('Ошибка: ' + err.message); } 
-            finally { btn.innerText = 'ОТПРАВИТЬ ВСЕМ'; btn.disabled = false; }
+            } catch (err) { 
+                tg.HapticFeedback.notificationOccurred('error');
+                tg.showAlert('Ошибка: ' + err.message); 
+            } finally { 
+                btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Отправить всем'; btn.disabled = false; 
+            }
         });
 
+        // Запуск
         loadDashboard(1);
     </script>
 </body>

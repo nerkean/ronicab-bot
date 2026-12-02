@@ -7,7 +7,7 @@ const { startAutoBackups } = require('./backupService');
 mongoose.connect(process.env.MONGO_URI)
     .then(() => {
         console.log('✅ База данных MongoDB подключена');
-        startAutoBackups();
+        startAutoBackups(bot);
     })
     .catch(err => console.error('❌ Ошибка подключения к БД:', err));
 

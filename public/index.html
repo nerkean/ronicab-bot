@@ -5,241 +5,427 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Оформление заказа</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     
     <style>
-        :root { --bg: #ffffff; --surface: #f9f9f9; --text: #000000; --muted: #666666; --border: #E5E7EB; --accent: #000000; }
-        body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 24px 20px 100px; -webkit-font-smoothing: antialiased; transition: opacity 0.3s;}
+        /* СВЕТЛАЯ ТЕМА */
+        :root { 
+            --bg: #F7F7F9; 
+            --surface: #FFFFFF; 
+            --text: #1C1C1E; 
+            --muted: #8E8E93; 
+            --border: #E5E5EA; 
+            --accent: #000000; 
+            --urgent: #FF9500;
+            --card-bg: #E5E5EA;
+            --urgent-bg: linear-gradient(135deg, #FFF5E5, #FFF0D4);
+            --receipt-bg: linear-gradient(135deg, #1C1C1E, #2C2C2E);
+            --receipt-text: #FFFFFF;
+            --receipt-main: #FFFFFF;
+            --receipt-border: rgba(255,255,255,0.1);
+        }
+        
+        /* ТЁМНАЯ ТЕМА (OLED BLACK) */
+        body.dark-theme {
+            --bg: #000000; 
+            --surface: #1C1C1E; 
+            --text: #F2F2F7; 
+            --muted: #98989D; 
+            --border: #38383A; 
+            --accent: #FFFFFF; 
+            --urgent: #FF9F0A;
+            --card-bg: #2C2C2E;
+            --urgent-bg: linear-gradient(135deg, #2A1700, #402400);
+            --receipt-bg: linear-gradient(135deg, #2C2C2E, #3A3A3C);
+            --receipt-text: #E5E5EA;
+            --receipt-main: #FFFFFF;
+            --receipt-border: rgba(255,255,255,0.1);
+        }
+        
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background: var(--bg); 
+            color: var(--text); 
+            margin: 0; 
+            padding: 24px 20px 40px; 
+            -webkit-font-smoothing: antialiased; 
+            transition: background 0.3s, color 0.3s, opacity 0.4s ease;
+        }
         body.loading { opacity: 0; }
         
-        .header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
-        h1 { font-size: 26px; font-weight: 800; margin: 0; letter-spacing: -0.02em; }
-        .lang-switch { background: var(--surface); border: 1px solid var(--border); padding: 6px 12px; border-radius: 12px; font-size: 12px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 4px; transition: 0.2s;}
-        .lang-switch:active { transform: scale(0.95); }
+        /* Анимация появления контента */
+        .fade-in-up { animation: fadeInUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards; opacity: 0; transform: translateY(10px); }
+        @keyframes fadeInUp { to { opacity: 1; transform: translateY(0); } }
+        .delay-1 { animation-delay: 0.05s; }
+        .delay-2 { animation-delay: 0.1s; }
+        .delay-3 { animation-delay: 0.15s; }
+        .delay-4 { animation-delay: 0.2s; }
+        .delay-5 { animation-delay: 0.25s; }
 
-        .form-group { margin-bottom: 24px; }
-        label.main-label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+        /* ПЛАВАЮЩАЯ КНОПКА ЯЗЫКА (FAB) КАК В ОТЗЫВАХ */
+        .lang-fab {
+            position: fixed; top: 16px; right: 16px;
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--border); border-radius: 30px;
+            height: 40px; min-width: 40px;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            z-index: 1000; overflow: hidden; padding: 0 12px; box-sizing: border-box;
+        }
+        body.dark-theme .lang-fab { background: rgba(28, 28, 30, 0.85); }
         
-        select, textarea { width: 100%; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--border); font-family: 'Inter'; font-size: 15px; background: var(--surface); box-sizing: border-box; outline: none; transition: 0.2s; color: var(--text); }
-        select:focus, textarea:focus { border-color: var(--accent); background: var(--bg); }
-        textarea { min-height: 100px; resize: vertical; }
+        .lang-fab.expanded { 
+            min-width: 86px; padding: 0 16px; 
+            border-color: var(--accent); 
+        }
+        
+        .lang-fab i { font-size: 18px; color: var(--muted); transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.3s; }
+        .lang-fab.expanded i { transform: rotate(360deg); color: var(--accent); }
+        
+        .lang-text {
+            font-size: 14px; font-weight: 800; color: var(--text);
+            margin-left: 0; opacity: 0; width: 0; overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); white-space: nowrap;
+        }
+        .lang-fab.expanded .lang-text { margin-left: 8px; opacity: 1; width: 22px; }
 
-        .urgent-card { background: #FFF9E5; border: 2px solid #FFB800; border-radius: 16px; padding: 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+        @media (hover: hover) {
+            .lang-fab:hover { min-width: 86px; padding: 0 16px; border-color: var(--accent); }
+            .lang-fab:hover i { transform: rotate(360deg); color: var(--accent); }
+            .lang-fab:hover .lang-text { margin-left: 8px; opacity: 1; width: 22px; }
+        }
+
+        h1 { font-size: 28px; font-weight: 800; margin: 0 0 4px 0; letter-spacing: -0.03em; }
+        p.subtitle { color: var(--muted); font-size: 15px; margin-top: 0; margin-bottom: 28px; font-weight: 500; }
+
+        .form-group { margin-bottom: 28px; }
+        label.main-label { display: block; font-size: 15px; font-weight: 700; margin-bottom: 12px; color: var(--text); letter-spacing: -0.01em;}
+        
+        textarea { 
+            width: 100%; padding: 16px; border-radius: 16px; border: 1.5px solid var(--border); 
+            font-family: 'Inter'; font-size: 15px; background: var(--surface); box-sizing: border-box; 
+            outline: none; transition: all 0.2s; color: var(--text);
+        }
+        textarea:focus { border-color: var(--accent); }
+        textarea { min-height: 110px; resize: vertical; }
+
+        .card-group { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 10px; }
+        .card-group[data-category="format"] { grid-template-columns: 1fr; }
+        .card-option { 
+            position: relative; overflow: hidden; border: 2px solid transparent; 
+            border-radius: 14px; padding: 16px 12px; text-align: left; cursor: pointer; 
+            background: var(--card-bg); transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); 
+            font-size: 14px; font-weight: 600; color: var(--muted);
+            display: flex; flex-direction: column; justify-content: center; z-index: 1;
+        }
+        .card-option span { position: relative; z-index: 2; line-height: 1.4; }
+
+        .card-bg-icon {
+            position: absolute; right: -5px; bottom: -15px; font-size: 65px;
+            color: var(--muted); opacity: 0.12; transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            z-index: 0; transform: rotate(-15deg);
+        }
+
+        .card-option.active { background: var(--surface); border-color: var(--accent); color: var(--accent); transform: translateY(-2px); }
+        .card-option.active .card-bg-icon { color: var(--accent); opacity: 0.25; transform: rotate(0deg) scale(1.1); }
+        .card-option:active { transform: scale(0.96); }
+
+        .urgent-card { 
+            background: var(--urgent-bg); border-radius: 16px; padding: 18px; 
+            display: flex; align-items: center; justify-content: space-between; gap: 16px; 
+            border: 1.5px solid var(--urgent);
+        }
         .urgent-text { flex: 1; display: flex; flex-direction: column; }
-        .urgent-title { font-size: 16px; font-weight: 800; color: #000; margin-bottom: 4px; line-height: 1.2;}
-        .urgent-desc { font-size: 13px; color: #8A6D00; font-weight: 500; line-height: 1.3;}
+        .urgent-title { font-size: 17px; font-weight: 800; color: var(--urgent); margin-bottom: 0; line-height: 1.2;}
+        .urgent-desc { font-size: 13px; color: var(--muted); font-weight: 500; line-height: 1.3;}
         
-        .switch { position: relative; display: inline-block; width: 50px; height: 28px; flex-shrink: 0; }
+        .switch { position: relative; display: inline-block; width: 52px; height: 30px; flex-shrink: 0; }
         .switch input { opacity: 0; width: 0; height: 0; }
-        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; border-radius: 34px; }
-        .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
-        input:checked + .slider { background-color: #FFB800; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--muted); transition: .3s; border-radius: 34px; }
+        .slider:before { position: absolute; content: ""; height: 26px; width: 26px; left: 2px; bottom: 2px; background-color: white; transition: .3s; border-radius: 50%; box-shadow: 0 2px 4px rgba(0,0,0,0.2);}
+        input:checked + .slider { background-color: var(--urgent); }
         input:checked + .slider:before { transform: translateX(22px); }
 
-        .file-upload { position: relative; border: 2px dashed var(--border); border-radius: 12px; padding: 20px; text-align: center; cursor: pointer; transition: 0.2s; background: var(--surface); }
+        .file-upload { 
+            position: relative; border: 2px dashed var(--border); border-radius: 16px; 
+            padding: 24px; text-align: center; cursor: pointer; transition: 0.2s; 
+            background: var(--surface); display: flex; flex-direction: column; align-items: center;
+        }
         .file-upload:hover { border-color: var(--accent); }
         .file-upload input { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; z-index: 2; }
-        .file-upload .text { font-size: 15px; color: var(--text); font-weight: 600; }
-        .file-upload .req-text { font-size: 12px; color: var(--muted); margin-top: 6px; }
-        .preview-img { max-width: 100%; border-radius: 8px; margin-top: 12px; display: none; position: relative; z-index: 3; }
 
-        .bottom-bar { position: fixed; bottom: 0; left: 0; width: 100%; background: var(--bg); border-top: 1px solid var(--border); padding: 16px 20px; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 -4px 20px rgba(0,0,0,0.05); z-index: 10; }
-        .price-col .total-label { display: block; font-size: 12px; color: var(--muted); text-transform: uppercase; font-weight: 600; margin-bottom: 2px;}
-        .price-col .price-value { font-size: 22px; font-weight: 800; transition: 0.3s color; color: var(--text); display: inline-flex; align-items: baseline; gap: 4px;}
-        .price-col .price-value.urgent { color: #FFB800; }
-        .price-col .currency { font-size: 16px; font-weight: 600; }
+        .breakdown { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px dashed var(--receipt-border); }
+        .breakdown-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--muted); font-weight: 500; }
+        .breakdown-val { color: var(--receipt-text); font-weight: 600; font-size: 14px; }
         
-        button.btn-submit { padding: 14px 24px; background: var(--accent); color: #fff; font-weight: 600; border: none; border-radius: 12px; font-size: 15px; cursor: pointer; transition: 0.2s; }
-        button.btn-submit:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
+        .upload-icon { font-size: 36px; margin-bottom: 10px; opacity: 0.8; color: var(--text); }
+        .file-upload .text { font-size: 16px; color: var(--accent); font-weight: 700; }
+        .file-upload .req-text { font-size: 13px; color: var(--muted); margin-top: 6px; font-weight: 500; }
+        .preview-img { max-width: 100%; border-radius: 12px; margin-top: 16px; display: none; position: relative; z-index: 3; }
 
-.portfolio-slider { 
-    display: grid; 
-    grid-template-columns: repeat(3, 1fr);
-    gap: 10px; 
-    padding-bottom: 4px;
-}
-.portfolio-slider::-webkit-scrollbar { height: 4px; }
-.portfolio-slider::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
-.portfolio-item { 
-    display: flex; 
-    flex-direction: column; 
-    gap: 6px; 
-}
-.portfolio-item img { 
-    width: 100%; 
-    height: 130px;
-    object-fit: cover; 
-    border-radius: 12px; 
-    border: 1px solid var(--border); 
-    cursor: pointer;
-    transition: transform 0.2s;
-}
-.portfolio-item img:active {
-    transform: scale(0.95);
-}
-.portfolio-item span { 
-    font-size: 12px;
-    font-weight: 600; 
-    text-align: center; 
-    color: var(--muted); 
-}
+        .price-summary-card { background: var(--receipt-bg); border-radius: 18px; padding: 20px 24px; margin-top: 36px; color: var(--receipt-text); }
+        .price-summary-card .total-label { font-size: 12px; color: var(--muted); text-transform: uppercase; font-weight: 700; margin-bottom: 12px; letter-spacing: 0.05em;}
+        .price-list { display: flex; flex-direction: column; gap: 8px; }
+        .price-item { font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; }
+        .price-item.main { font-size: 24px; color: var(--receipt-main); font-weight: 800; margin-bottom: 6px; border-bottom: 1px solid var(--receipt-border); padding-bottom: 12px; }
+        .price-summary-card.urgent .price-item.main { color: var(--urgent); }
 
-#preview { 
-    cursor: pointer; 
-    transition: transform 0.2s; 
-}
-#preview:active { 
-    transform: scale(0.95); 
-}
+        .portfolio-slider { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+        .portfolio-item { display: flex; flex-direction: column; gap: 8px; }
+        .portfolio-item img { width: 100%; height: 120px; object-fit: cover; border-radius: 14px; cursor: pointer; transition: transform 0.2s; }
+        .portfolio-item img:active { transform: scale(0.95); }
+        .portfolio-item span { font-size: 13px; font-weight: 600; text-align: center; color: var(--text); }
 
-.image-modal {
-    display: none; 
-    position: fixed; 
-    z-index: 1000; 
-    left: 0; 
-    top: 0; 
-    width: 100%; 
-    height: 100%; 
-    background-color: rgba(0, 0, 0, 0.85); 
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
-    opacity: 0;
-    transition: opacity 0.3s ease;
-    align-items: center;
-    justify-content: center;
-}
-.image-modal.show {
-    display: flex;
-    opacity: 1;
-}
-.image-modal .modal-content {
-    max-width: 90%;
-    max-height: 85vh;
-    border-radius: 16px;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-    object-fit: contain;
-}
-.image-modal .close-btn {
-    position: absolute;
-    top: 20px;
-    right: 20px;
-    color: white;
-    font-size: 32px;
-    font-weight: bold;
-    cursor: pointer;
-    background: rgba(0,0,0,0.5);
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    line-height: 1;
-}
+        .image-modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.85); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: 0; transition: opacity 0.3s ease; align-items: center; justify-content: center; }
+        .image-modal.show { display: flex; opacity: 1; }
+        .image-modal .modal-content { max-width: 90%; max-height: 85vh; border-radius: 20px; object-fit: contain; }
+        .image-modal .close-btn { position: absolute; top: 20px; right: 20px; color: white; font-size: 32px; font-weight: bold; cursor: pointer; background: rgba(255,255,255,0.2); width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; line-height: 1; backdrop-filter: blur(4px);}
+
+        /* МОДАЛКА ПРО СРОЧНОСТЬ */
+        .custom-modal { visibility: hidden; position: fixed; z-index: 1001; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.5); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: 0; transition: opacity 0.4s ease, visibility 0.4s ease; display: flex; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box; }
+        .custom-modal.show { visibility: visible; opacity: 1; }
+        .custom-modal-content { background: var(--surface); border-radius: 28px; padding: 32px 24px 24px; width: 100%; max-width: 320px; box-shadow: 0 24px 48px rgba(0,0,0,0.3); transform: scale(0.9) translateY(20px); transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1); text-align: center; border: 1px solid var(--border); }
+        .custom-modal.show .custom-modal-content { transform: scale(1) translateY(0); } 
+        .modal-icon-wrapper { width: 64px; height: 64px; background: rgba(255, 149, 0, 0.15); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; color: var(--urgent); font-size: 28px; box-shadow: 0 0 24px rgba(255, 149, 0, 0.2); }
+        .custom-modal-content h3 { margin: 0 0 16px 0; font-size: 22px; font-weight: 800; color: var(--text); letter-spacing: -0.02em; }
+        .modal-feature-item { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; font-size: 14.5px; color: var(--text); line-height: 1.4; font-weight: 500; text-align: left; }
+        .modal-feature-item i { color: var(--urgent); font-size: 16px; margin-top: 2px; }
+        .modal-simple-text { margin-bottom: 20px; color: var(--muted); font-size: 14px; text-align: center; }
+        .custom-modal-btn { background: var(--urgent); color: #fff; border: none; padding: 16px; border-radius: 16px; font-size: 16px; font-weight: 700; width: 100%; cursor: pointer; transition: 0.2s; box-shadow: 0 8px 16px rgba(255, 149, 0, 0.25); margin-top: 12px; }
+        .custom-modal-btn:active { transform: scale(0.96); box-shadow: 0 4px 8px rgba(255, 149, 0, 0.15); }
     </style>
 </head>
 <body class="loading">
-    <div class="header-top">
-        <h1 data-i18n="web_title">Оформление заказа</h1>
-        <button class="lang-switch" onclick="toggleLang()">
-            🌍 <span id="current-lang">RU</span>
-        </button>
-    </div>
-    <p class="subtitle" data-i18n="web_subtitle">Заполни данную форму, и я сразу покажу цену</p>
 
-    <div class="form-group">
-    <label class="main-label" data-i18n="web_portfolio_title">Примеры работ</label>
-    <div class="portfolio-slider">
-        <div class="portfolio-item">
-            <img src="https://placehold.co/300x400/e2e8f0/64748b?text=Скетч" alt="Sketch">
-            <span data-i18n="web_opt_sketch">✏️ Скетч</span>
-        </div>
-        <div class="portfolio-item">
-            <img src="https://placehold.co/300x400/e2e8f0/64748b?text=Базовый+Цвет" alt="Flat">
-            <span data-i18n="web_opt_flat">🎨 Базовые цвета</span>
-        </div>
-        <div class="portfolio-item">
-            <img src="https://placehold.co/300x400/e2e8f0/64748b?text=Рендер" alt="Render">
-            <span data-i18n="web_opt_render">✨ Фулл рендер</span>
+    <!-- ПЛАВАЮЩАЯ КНОПКА (FAB) ЯЗЫКА -->
+    <div id="lang-fab" class="lang-fab fade-in-up" onclick="toggleLang()">
+        <i class="fa-solid fa-globe"></i>
+        <span class="lang-text" id="current-lang">RU</span>
+    </div>
+
+    <h1 class="fade-in-up" data-i18n="web_title">Оформление заказа</h1>
+    <p class="subtitle fade-in-up delay-1" data-i18n="web_subtitle">Заполни данную форму, и я сразу покажу цену</p>
+
+    <div class="form-group fade-in-up delay-1">
+        <label class="main-label" data-i18n="web_portfolio_title">Примеры работ</label>
+        <div class="portfolio-slider">
+            <div class="portfolio-item">
+                <img src="https://i.ibb.co/9HVr32m5/photo-2026-01-31-19-24-32.jpg" alt="Sketch">
+                <span data-i18n="web_opt_sketch">Скетч</span>
+            </div>
+            <div class="portfolio-item">
+                <img src="https://i.ibb.co/Psrx6X7D/photo-2026-04-05-12-17-18.jpg" alt="Flat">
+                <span data-i18n="web_opt_flat">Базовые цвета</span>
+            </div>
+            <div class="portfolio-item">
+                <img src="https://i.ibb.co/j9YvqX5R/photo-2026-06-26-01-34-36.jpg" alt="Render">
+                <span data-i18n="web_opt_render">Фулл рендер</span>
+            </div>
         </div>
     </div>
-</div>
 
-    <div class="form-group urgent-card">
+    <!-- БЛОК СРОЧНОГО ЗАКАЗА -->
+    <div class="form-group urgent-card fade-in-up delay-2">
         <div class="urgent-text">
-            <span class="urgent-title" data-i18n="web_urgent">⚡️ Срочный заказ</span>
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                <span class="urgent-title" style="margin-bottom: 0;" data-i18n="web_urgent">Срочный заказ</span>
+                <button type="button" id="urgent-info-btn" style="background: rgba(255,149,0,0.15); border: none; width: 22px; height: 22px; border-radius: 50%; color: var(--urgent); font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 13px; transition: 0.2s; padding: 0;">?</button>
+            </div>
             <span class="urgent-desc" data-i18n="web_urgent_desc">Займусь артом вне очереди (+50% к цене)</span>
         </div>
         <label class="switch">
-            <input type="checkbox" id="urgent" class="price-trigger">
+            <input type="checkbox" id="urgent">
             <span class="slider"></span>
         </label>
     </div>
 
-    <div class="form-group">
+    <div class="form-group fade-in-up delay-3">
         <label class="main-label" data-i18n="web_format">Размер / Формат</label>
-        <select id="format" class="price-trigger">
-            <option value="Full body" data-price="250" data-i18n="web_opt_full">🧍 В полный рост (250 грн)</option>
-            <option value="Half body" data-price="150" data-i18n="web_opt_half">👕 По пояс (150 грн)</option>
-            <option value="Avatar" data-price="100" data-i18n="web_opt_avatar">👤 Аватарка (100 грн)</option>
-        </select>
+        <div class="card-group" data-category="format">
+            <div class="card-option active" data-value="Full body" data-price="250">
+                <i class="fa-solid fa-person card-bg-icon"></i>
+                <span data-i18n="web_opt_full">В полный рост</span>
+            </div>
+            <div class="card-option" data-value="Half body" data-price="150">
+                <i class="fa-solid fa-shirt card-bg-icon"></i>
+                <span data-i18n="web_opt_half">По пояс</span>
+            </div>
+            <div class="card-option" data-value="Avatar" data-price="100">
+                <i class="fa-solid fa-circle-user card-bg-icon"></i>
+                <span data-i18n="web_opt_avatar">Аватарка</span>
+            </div>
+        </div>
     </div>
 
-    <div class="form-group">
+    <div class="form-group fade-in-up delay-3">
         <label class="main-label" data-i18n="web_color">Стиль / Покрас</label>
-        <select id="color" class="price-trigger">
-            <option value="Sketch" data-price="0" data-i18n="web_opt_sketch">✏️ Скетч (+0 грн)</option>
-            <option value="Flat Colors" data-price="50" data-i18n="web_opt_flat">🎨 Базовые цвета (+50 грн)</option>
-            <option value="Full Render" data-price="150" data-i18n="web_opt_render">✨ Фулл рендер (+150 грн)</option>
-        </select>
+        <div class="card-group" data-category="color">
+            <div class="card-option active" data-value="Sketch" data-price="0">
+                <i class="fa-solid fa-pen card-bg-icon"></i>
+                <span data-i18n="web_opt_sketch">Скетч</span>
+            </div>
+            <div class="card-option" data-value="Flat Colors" data-price="50">
+                <i class="fa-solid fa-palette card-bg-icon"></i>
+                <span data-i18n="web_opt_flat">Базовые цвета</span>
+            </div>
+            <div class="card-option" data-value="Full Render" data-price="150">
+                <i class="fa-solid fa-wand-magic-sparkles card-bg-icon"></i>
+                <span data-i18n="web_opt_render">Фулл рендер</span>
+            </div>
+        </div>
     </div>
 
-    <div class="form-group">
+    <div class="form-group fade-in-up delay-4">
+        <label class="main-label" data-i18n="web_chars">Количество персонажей</label>
+        <div class="card-group" data-category="characters">
+            <div class="card-option active" data-value="1" data-mult="1.0">
+                <i class="fa-solid fa-user card-bg-icon"></i>
+                <span data-i18n="web_opt_char1">1 персонаж</span>
+            </div>
+            <div class="card-option" data-value="2" data-mult="1.9">
+                <i class="fa-solid fa-user-group card-bg-icon"></i>
+                <span data-i18n="web_opt_char2">2 персонажа</span>
+            </div>
+            <div class="card-option" data-value="3" data-mult="2.9">
+                <i class="fa-solid fa-users card-bg-icon"></i>
+                <span data-i18n="web_opt_char3">3 персонажа</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="form-group fade-in-up delay-4">
+        <label class="main-label" data-i18n="web_bg">Фон</label>
+        <div class="card-group" data-category="background">
+            <div class="card-option active" data-value="None" data-price="0">
+                <i class="fa-regular fa-square card-bg-icon"></i>
+                <span data-i18n="web_opt_bg_none">Без фона / Заливка</span>
+            </div>
+            <div class="card-option" data-value="Simple" data-price="50">
+                <i class="fa-solid fa-image card-bg-icon"></i>
+                <span data-i18n="web_opt_bg_simple">Простой фон / Узоры</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="form-group fade-in-up delay-5">
         <label class="main-label" data-i18n="web_desc">Описание (ТЗ, пожелания, референсы)</label>
         <textarea id="description" data-i18n-ph="web_desc_ph" placeholder="Пример: хочу арт в стиле киберпанк..."></textarea>
     </div>
 
-    <div class="form-group">
+    <div class="form-group fade-in-up delay-5">
         <label class="main-label" data-i18n="web_ref">Референс (Картинка)</label>
         <div class="file-upload" id="upload-box">
             <input type="file" id="image" accept="image/jpeg, image/png, image/webp">
-            <div class="text" id="upload-text" data-i18n="web_upload">📸 Прикрепить фото</div>
+            <i class="fa-solid fa-cloud-arrow-up upload-icon"></i>
+            <div class="text" id="upload-text" data-i18n="web_upload">Прикрепить фото</div>
             <div class="req-text" data-i18n="web_upload_req">Макс. размер 10 МБ (JPEG, PNG)</div>
             <img id="preview" class="preview-img">
         </div>
     </div>
 
-    <div class="bottom-bar">
-        <div class="price-col">
-            <span class="total-label" data-i18n="web_total">Итого к оплате:</span>
-            <div class="price-value" id="price-container">
-                <span id="total-price">0</span>
-                <span class="currency">грн</span>
+   <!-- ЧЕК С ДЕТАЛИЗАЦИЕЙ -->
+    <div class="price-summary-card fade-in-up delay-5" id="price-container">
+        <div class="total-label" data-i18n="web_total">Итого к оплате:</div>
+        
+        <div class="breakdown" id="receipt-breakdown">
+            <div class="breakdown-row">
+                <span class="breakdown-label" id="bd-format-name">Формат</span>
+                <span class="breakdown-val" id="bd-format-price">0 ₴</span>
+            </div>
+            <div class="breakdown-row">
+                <span class="breakdown-label" id="bd-color-name">Стиль</span>
+                <span class="breakdown-val" id="bd-color-price">+0 ₴</span>
+            </div>
+            <div class="breakdown-row">
+                <span class="breakdown-label" id="bd-chars-name">Персонажи</span>
+                <span class="breakdown-val" id="bd-chars-price">+0 ₴</span>
+            </div>
+            <div class="breakdown-row">
+                <span class="breakdown-label" id="bd-bg-name">Фон</span>
+                <span class="breakdown-val" id="bd-bg-price">+0 ₴</span>
+            </div>
+            <div class="breakdown-row" id="row-urgent" style="display: none;">
+                <span class="breakdown-label" data-i18n="web_urgent">Срочный заказ</span>
+                <span class="breakdown-val" id="bd-urgent-price">+0 ₴</span>
             </div>
         </div>
-        <button id="submit-btn" class="btn-submit" data-i18n="web_submit">Отправить заявку</button>
+
+        <div class="price-list">
+            <div class="price-item main">
+                <span>🇺🇦 UAH</span>
+                <span id="price-uah">0</span>
+            </div>
+            <div class="price-item">
+                <span>💎 USDT</span>
+                <span id="price-usdt">0</span>
+            </div>
+            <div class="price-item">
+                <span>⭐️ Telegram Stars</span>
+                <span id="price-stars">0</span>
+            </div>
+        </div>
     </div>
 
+    <!-- МОДАЛКА ПРОСМОТРА ИЗОБРАЖЕНИЙ -->
     <div id="image-modal" class="image-modal">
         <div class="close-btn">&times;</div>
         <img class="modal-content" id="modal-img">
     </div>
 
+    <!-- МОДАЛКА ДЛЯ ИНФОРМАЦИИ -->
+    <div id="info-modal" class="custom-modal">
+        <div class="custom-modal-content">
+            <div class="modal-icon-wrapper">
+                <i class="fa-solid fa-bolt"></i>
+            </div>
+            <h3 id="info-modal-title">О срочных заказах</h3>
+            <div id="info-modal-text"></div>
+            <button class="custom-modal-btn" id="info-modal-close">Понятно</button>
+        </div>
+    </div>
+
     <script>
         const tg = window.Telegram.WebApp;
-        tg.ready(); tg.expand();
-
-        let currentPrice = 0;
+        tg.expand();
+        
         let uploadedImageBlob = null;
         let langDict = {};
         let currentLangCode = 'ru';
+
+        let selections = {
+            format: { value: 'Full body', price: 250 },
+            color: { value: 'Sketch', price: 0 },
+            characters: { value: '1', mult: 1.0 },
+            background: { value: 'None', price: 0 }
+        };
+
+        const RATE_UAH_TO_USDT = 41.5;
+        const RATE_STAR_TO_UAH = 0.85;
+
+        function applyTheme() {
+            if (tg.colorScheme === 'dark') {
+                document.body.classList.add('dark-theme');
+                tg.setHeaderColor('#000000');
+                tg.setBackgroundColor('#000000');
+            } else {
+                document.body.classList.remove('dark-theme');
+                tg.setHeaderColor('#F7F7F9');
+                tg.setBackgroundColor('#F7F7F9');
+            }
+            calculatePrice(); 
+        }
+        
+        applyTheme();
+        tg.onEvent('themeChanged', applyTheme);
 
         async function loadLanguage(langOverride) {
             const urlParams = new URLSearchParams(window.location.search);
             const urlLang = urlParams.get('lang');
 
             const code = langOverride || urlLang || tg.initDataUnsafe?.user?.language_code || 'ru';
-            
             currentLangCode = ['ru', 'uk', 'be', 'kk', 'uz'].includes(code) ? 'ru' : 'en';
             
             const langBtn = document.getElementById('current-lang');
@@ -250,13 +436,24 @@
                 langDict = await res.json();
                 
                 document.querySelectorAll('[data-i18n]').forEach(el => {
+                    if (!el.hasAttribute('data-default-text')) {
+                        el.setAttribute('data-default-text', el.innerHTML); 
+                    }
                     if (langDict[el.getAttribute('data-i18n')]) {
                         el.innerHTML = langDict[el.getAttribute('data-i18n')];
+                    } else {
+                        el.innerHTML = el.getAttribute('data-default-text');
                     }
                 });
+
                 document.querySelectorAll('[data-i18n-ph]').forEach(el => {
+                    if (!el.hasAttribute('data-default-ph')) {
+                        el.setAttribute('data-default-ph', el.placeholder);
+                    }
                     if (langDict[el.getAttribute('data-i18n-ph')]) {
                         el.placeholder = langDict[el.getAttribute('data-i18n-ph')];
+                    } else {
+                        el.placeholder = el.getAttribute('data-default-ph');
                     }
                 });
             } catch (e) { 
@@ -264,52 +461,166 @@
             }
             
             document.body.classList.remove('loading');
+            calculatePrice(); 
         }
 
+        // Анимация и логика переключения языка
         function toggleLang() {
-            loadLanguage(currentLangCode === 'ru' ? 'en' : 'ru');
+            tg.HapticFeedback.impactOccurred('light');
+            const newLang = currentLangCode === 'ru' ? 'en' : 'ru';
+            
+            const fab = document.getElementById('lang-fab');
+            fab.classList.add('expanded');
+            
+            loadLanguage(newLang);
+            
+            setTimeout(() => {
+                fab.classList.remove('expanded');
+            }, 1500);
         }
+
+        document.querySelectorAll('.card-option').forEach(card => {
+            card.addEventListener('click', function() {
+                tg.HapticFeedback.impactOccurred('light');
+
+                const group = this.closest('.card-group');
+                const category = group.getAttribute('data-category');
+
+                group.querySelectorAll('.card-option').forEach(c => c.classList.remove('active'));
+                this.classList.add('active');
+
+                selections[category].value = this.getAttribute('data-value');
+                if (this.hasAttribute('data-price')) selections[category].price = parseInt(this.getAttribute('data-price'));
+                if (this.hasAttribute('data-mult')) selections[category].mult = parseFloat(this.getAttribute('data-mult'));
+
+                calculatePrice();
+            });
+        });
+
+        document.getElementById('urgent').addEventListener('change', () => {
+            tg.HapticFeedback.impactOccurred('medium');
+            calculatePrice();
+        });
+
+        const infoModal = document.getElementById('info-modal');
+        const infoModalTitle = document.getElementById('info-modal-title');
+        const infoModalText = document.getElementById('info-modal-text');
+        
+        document.getElementById('urgent-info-btn').addEventListener('click', (e) => {
+            e.preventDefault();
+            tg.HapticFeedback.impactOccurred('light');
+            
+            infoModalTitle.innerText = langDict['urgent_info_title'] || 'О срочных заказах';
+            
+            const rawText = langDict['urgent_info_text'] || 'Срочный заказ позволяет обойти очередь!\n• Стоимость выше на 50%.\n• Работа вне очереди.\n• Идеально к дедлайну.';
+            const lines = rawText.split('\n');
+            let htmlStr = '';
+            
+            lines.forEach(line => {
+                let txt = line.trim();
+                if(!txt) return;
+                if (txt.startsWith('•')) {
+                    htmlStr += `<div class="modal-feature-item"><i class="fa-solid fa-circle-check"></i><span>${txt.substring(1).trim()}</span></div>`;
+                } else {
+                    htmlStr += `<div class="modal-simple-text">${txt}</div>`;
+                }
+            });
+            
+            infoModalText.innerHTML = htmlStr;
+            infoModal.classList.add('show');
+        });
+
+        document.getElementById('info-modal-close').addEventListener('click', () => {
+            tg.HapticFeedback.impactOccurred('light');
+            infoModal.classList.remove('show');
+        });
+        
+        infoModal.addEventListener('click', (e) => {
+            if (e.target === infoModal) {
+                infoModal.classList.remove('show');
+            }
+        });
 
         function calculatePrice() {
-            const formatSelect = document.getElementById('format');
-            const colorSelect = document.getElementById('color');
             const isUrgent = document.getElementById('urgent').checked;
             
-            const basePrice = parseInt(formatSelect.options[formatSelect.selectedIndex].getAttribute('data-price')) + 
-                              parseInt(colorSelect.options[colorSelect.selectedIndex].getAttribute('data-price'));
+            const formatPrice = selections.format.price;
+            const colorPrice = selections.color.price;
+            const baseCharPrice = formatPrice + colorPrice;
+            const charMult = selections.characters.mult;
+            const bgPrice = selections.background.price;
             
-            currentPrice = isUrgent ? Math.round(basePrice * 1.5) : basePrice;
-            document.getElementById('total-price').innerText = currentPrice;
+            const totalBase = Math.round(baseCharPrice * charMult) + bgPrice;
+            const finalUah = isUrgent ? Math.round(totalBase * 1.5) : totalBase;
+            
+            const charsAddedPrice = Math.round(baseCharPrice * charMult) - baseCharPrice;
+            const urgentAddedPrice = finalUah - totalBase;
+
+            const activeFormatText = document.querySelector('.card-group[data-category="format"] .card-option.active span').innerText;
+            const activeColorText = document.querySelector('.card-group[data-category="color"] .card-option.active span').innerText;
+            const activeCharsText = document.querySelector('.card-group[data-category="characters"] .card-option.active span').innerText;
+            const activeBgText = document.querySelector('.card-group[data-category="background"] .card-option.active span').innerText;
+
+            document.getElementById('bd-format-name').innerText = activeFormatText;
+            document.getElementById('bd-format-price').innerText = formatPrice + ' ₴';
+
+            document.getElementById('bd-color-name').innerText = activeColorText;
+            document.getElementById('bd-color-price').innerText = colorPrice > 0 ? '+' + colorPrice + ' ₴' : '0 ₴';
+
+            document.getElementById('bd-chars-name').innerText = activeCharsText;
+            document.getElementById('bd-chars-price').innerText = charsAddedPrice > 0 ? '+' + charsAddedPrice + ' ₴' : '0 ₴';
+
+            document.getElementById('bd-bg-name').innerText = activeBgText;
+            document.getElementById('bd-bg-price').innerText = bgPrice > 0 ? '+' + bgPrice + ' ₴' : '0 ₴';
+
+            document.getElementById('row-urgent').style.display = isUrgent ? 'flex' : 'none';
+            document.getElementById('bd-urgent-price').innerText = '+' + urgentAddedPrice + ' ₴';
+
+            const finalUsdt = (finalUah / RATE_UAH_TO_USDT).toFixed(2);
+            const finalStars = Math.ceil(finalUah / RATE_STAR_TO_UAH);
+            
+            document.getElementById('price-uah').innerText = finalUah;
+            document.getElementById('price-usdt').innerText = finalUsdt;
+            document.getElementById('price-stars').innerText = finalStars;
+            
             document.getElementById('price-container').classList.toggle('urgent', isUrgent);
+
+            const isDark = document.body.classList.contains('dark-theme');
+            const btnText = langDict['web_submit'] || 'Отправить заявку';
+            tg.MainButton.setText(`${btnText} • ${finalUah} UAH`);
+            tg.MainButton.color = isDark ? '#FFFFFF' : '#000000';
+            tg.MainButton.textColor = isDark ? '#000000' : '#FFFFFF';
+            
+            if (!tg.MainButton.isVisible) {
+                tg.MainButton.show();
+            }
         }
 
-        document.querySelectorAll('.price-trigger').forEach(el => el.addEventListener('change', calculatePrice));
-        calculatePrice();
+        tg.MainButton.onClick(submitOrder);
         loadLanguage();
 
         const modal = document.getElementById('image-modal');
         const modalImg = document.getElementById('modal-img');
-        const previewImg = document.getElementById('preview');
 
-        previewImg.addEventListener('click', function() {
-            if (this.src) {
-                modalImg.src = this.src;
-                modal.classList.add('show');
-            }
+        document.getElementById('preview').addEventListener('click', function() {
+            if (this.src) { modalImg.src = this.src; modal.classList.add('show'); tg.HapticFeedback.impactOccurred('light'); }
         });
 
         document.querySelectorAll('.portfolio-item img').forEach(img => {
             img.addEventListener('click', function() {
-                modalImg.src = this.src;
-                modal.classList.add('show');
+                modalImg.src = this.src; modal.classList.add('show'); tg.HapticFeedback.impactOccurred('light');
             });
         });
 
-        modal.addEventListener('click', function() {
+        modal.addEventListener('click', function(e) { 
+            if (e.target === modal) modal.classList.remove('show'); 
+        });
+        document.querySelector('.image-modal .close-btn').addEventListener('click', function() {
             modal.classList.remove('show');
         });
 
         document.getElementById('image').addEventListener('change', function(event) {
+            tg.HapticFeedback.impactOccurred('light');
             const file = event.target.files[0];
             if (!file) return;
             const reader = new FileReader();
@@ -325,12 +636,12 @@
                     const ctx = canvas.getContext('2d');
                     ctx.drawImage(img, 0, 0, w, h);
                     
-                    canvas.toBlob((blob) => {
-                        uploadedImageBlob = blob;
-                    }, 'image/jpeg', 0.8);
+                    canvas.toBlob((blob) => { uploadedImageBlob = blob; }, 'image/jpeg', 0.8);
 
                     document.getElementById('preview').src = canvas.toDataURL('image/jpeg', 0.8);
                     document.getElementById('preview').style.display = 'block';
+                    
+                    document.querySelector('.upload-icon').style.display = 'none';
                     document.getElementById('upload-text').innerText = langDict['web_upload_ok'] || '✅ Фото загружено';
                 };
                 img.src = e.target.result;
@@ -338,20 +649,22 @@
             reader.readAsDataURL(file);
         });
 
-        document.getElementById('submit-btn').addEventListener('click', async () => {
-            const btn = document.getElementById('submit-btn');
-            btn.disabled = true;
+        async function submitOrder() {
+            tg.MainButton.showProgress();
 
             const formData = new FormData();
-            formData.append('format', document.getElementById('format').value);
-            formData.append('color', document.getElementById('color').value);
+            formData.append('format', selections.format.value);
+            formData.append('color', selections.color.value);
+            formData.append('characters', selections.characters.value);
+            formData.append('background', selections.background.value);
             formData.append('description', document.getElementById('description').value);
             formData.append('isUrgent', document.getElementById('urgent').checked);
             
             let initData = tg.initData;
             if (!initData) {
-                const fallbackId = prompt("ID:") || 1;
-                initData = `user=${encodeURIComponent(JSON.stringify({ id: parseInt(fallbackId) }))}&hash=TEST_MODE`;
+                tg.showAlert("Пожалуйста, откройте форму внутри Telegram.");
+                tg.MainButton.hideProgress();
+                return;
             }
             formData.append('initData', initData);
 
@@ -360,19 +673,21 @@
             }
 
             try {
-                const res = await fetch('/api/order', { 
-                    method: 'POST', 
-                    body: formData 
-                });
-                
-                if (res.ok) tg.close();
-                else tg.showAlert(await res.text());
+                const res = await fetch('/api/order', { method: 'POST', body: formData });
+                if (res.ok) {
+                    tg.HapticFeedback.notificationOccurred('success');
+                    tg.close();
+                } else {
+                    tg.HapticFeedback.notificationOccurred('error');
+                    tg.showAlert(await res.text());
+                }
             } catch (error) { 
+                tg.HapticFeedback.notificationOccurred('error');
                 tg.showAlert(langDict['web_error'] || "Системная ошибка"); 
             } finally { 
-                btn.disabled = false; 
+                tg.MainButton.hideProgress(); 
             }
-        });
+        }
     </script>
 </body>
 </html>

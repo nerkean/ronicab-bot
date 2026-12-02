@@ -163,17 +163,42 @@ const store = {
 bot.use(session({ store })); 
 bot.use(stage.middleware());
 
+// ==============================================
+// ГЛАВНОЕ МЕНЮ И СТАРТ
+// ==============================================
 function getMainMenu(ctx) {
     return Markup.keyboard([
-        [ctx.t('btn_portfolio'), ctx.t('btn_orders')],
-        [ctx.t('btn_socials'), ctx.t('btn_help')],
-        [ctx.t('btn_lang'), ctx.t('btn_donate')]
+        [ctx.t('btn_portfolio') || '🎨 Портфолио', ctx.t('btn_orders') || '📦 Мои заказы'],
+        [ctx.t('btn_socials') || '📱 Соцсети', ctx.t('btn_help') || '❓ FAQ и Правила'],
+        [ctx.t('btn_lang') || '🌍 Язык', ctx.t('btn_donate') || '💖 Поддержать']
     ]).resize();
 }
 
-const startHandler = (ctx) => {
-    const userName = ctx.from.first_name || 'друг';
-    ctx.reply(ctx.t('welcome', { name: userName }), getMainMenu(ctx)); 
+const startHandler = async (ctx) => {
+    const payload = ctx.payload;
+    if (payload === 'portfolio') return portfolioHandler(ctx);
+    if (payload === 'socials') return socialsHandler(ctx);
+
+    const firstName = (ctx.from.first_name || 'друг').replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    
+    // ИСПОЛЬЗУЕМ КЛЮЧ welcome_new!
+    const welcomeText = ctx.t('welcome_new', { name: firstName }) || `Привет, <b>${firstName}</b>! 🎨\n\nЯ — твой личный помощник. Выбирай нужное действие в меню ниже 👇`;
+
+    const bannerImage = 'https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&fit=crop&w=800&q=80'; 
+
+    try {
+        await ctx.replyWithPhoto(
+            { url: bannerImage },
+            {
+                caption: welcomeText,
+                parse_mode: 'HTML',
+                ...getMainMenu(ctx) 
+            }
+        );
+    } catch (e) {
+        console.error("Ошибка при отправке /start с картинкой:", e);
+        await ctx.reply(welcomeText, { parse_mode: 'HTML', ...getMainMenu(ctx) });
+    }
 };
 
 const languageHandler = async (ctx) => {
@@ -239,21 +264,68 @@ const ordersHandler = async (ctx) => {
 
 bot.start(startHandler);
 bot.command('menu', startHandler); 
-bot.hears(['🌍 Сменить язык (EN)', '🌍 Change Language (RU)'], languageHandler);
+
+// --- ИСПРАВЛЕННЫЕ ОБРАБОТЧИКИ КНОПОК ---
+// Бот слушает массив всех возможных ключей, чтобы язык переключался 100% стабильно
+bot.hears([ru.btn_lang, en.btn_lang, '🌍 Язык', '🌍 Language', '🌍 Сменить язык (EN)', '🌍 Change Language (RU)'].filter(Boolean), languageHandler);
 bot.command('language', languageHandler);
 
-bot.hears([ru.btn_help, en.btn_help], helpHandler);
+bot.hears([ru.btn_help, en.btn_help, '❓ FAQ и Правила', '❓ FAQ & Rules'].filter(Boolean), helpHandler);
 bot.command('help', helpHandler);
 
-bot.hears([ru.btn_socials, en.btn_socials], socialsHandler);
+bot.hears([ru.btn_socials, en.btn_socials, '📱 Соцсети', '📱 Socials'].filter(Boolean), socialsHandler);
 bot.command('socials', socialsHandler);
 
-bot.hears([ru.btn_portfolio, en.btn_portfolio], portfolioHandler);
+bot.hears([ru.btn_portfolio, en.btn_portfolio, '🎨 Портфолио', '🎨 Portfolio'].filter(Boolean), portfolioHandler);
 bot.command('portfolio', portfolioHandler);
-bot.hears([ru.btn_donate, en.btn_donate], donateHandler);
+
+bot.hears([ru.btn_donate, en.btn_donate, '💖 Поддержать', '💖 Support Me'].filter(Boolean), donateHandler);
 bot.command('donate', donateHandler);
-bot.hears([ru.btn_orders, en.btn_orders], ordersHandler);
+
+bot.hears([ru.btn_orders, en.btn_orders, '📦 Мои заказы', '📦 My Orders'].filter(Boolean), ordersHandler);
 bot.command('orders', ordersHandler);
+
+// ==========================================
+// АДМИН-ПАНЕЛЬ И ОБРАБОТЧИКИ ОПЛАТ
+// ==========================================
+bot.command('post_rules', async (ctx) => {
+    if (ctx.from.id.toString() !== process.env.ADMIN_ID) return;
+
+    const text = `<b>🎨 КОММИШКИ: подробная инструкция и правила</b>\n\n` +
+        `<blockquote>"Как сделать заказ?"</blockquote>\n` +
+        `Все заказы автоматизированы и принимаются через моего бота @ronicabbot. Перейдите по кнопке ниже, заполните удобную форму (выберите формат, стиль, фон), и бот сразу покажет итоговую цену\n\n` +
+        `<code>🚫 НЕ РИСУЮ:</code>\n` +
+        `– 18+ / жестокость (бот автоматически заблокирует такой референс)\n` +
+        `– Фурри\n` +
+        `– Детализированные фоны\n\n` +
+        `<code>✅ ПРОЦЕСС И ПРАВКИ:</code>\n` +
+        `– <b>На этапе скетча правки бесплатны.</b> Вы можете просить изменить позу, детали или эмоцию\n` +
+        `– После утверждения скетча и перехода к покрасу крупные правки не вносятся (или оплачиваются отдельно)\n\n` +
+        `<code>⏳ СРОКИ И ОЧЕРЕДЬ:</code>\n` +
+        `– Стандартное выполнение: <b>1-7 дней</b> (зависит от сложности)\n` +
+        `– У меня ограниченное количество слотов. Если места заняты, бот добавит вас в <b>лист ожидания</b> и сам напишет, когда до вас дойдет очередь\n` +
+        `– Нужен арт прямо сейчас? В форме бота есть возможность включить <b>«Срочный заказ»</b> (+50% к прайсу, рисую вне очереди)\n\n` +
+        `<code>💳 ОПЛАТА:</code>\n` +
+        `Работаю по <b>100% предоплате</b> (в гривнах на карту). Когда я подтверждаю заказ, бот выдает реквизиты. Работа начинается только после загрузки чека в бота\n\n` +
+        `Задать любые вопросы или уточнить детали можно в личке: @ronicab`;
+
+    try {
+        await ctx.telegram.sendMessage('@fdsfeqeqwdxzc', text, {
+            parse_mode: 'HTML',
+            ...Markup.inlineKeyboard([
+                [Markup.button.url('✨ Оформить заказ', 'https://t.me/ronicabbot/order')],
+                [Markup.button.url('📒 Канал с отзывами', 'https://t.me/отзыв')],
+                [Markup.button.url('🖌️ Примеры работ', 'https://t.me/ronicabbot?start=portfolio')],
+                [Markup.button.url('💬 Социальные сети', 'https://t.me/ronicabbot?start=socials')]
+            ])
+        });
+        
+        await ctx.reply('✅ Пост успешно опубликован в канале');
+    } catch (e) {
+        console.error('Ошибка отправки поста:', e);
+        await ctx.reply('❌ Ошибка отправки. Проверь, добавлен ли бот в администраторы канала и правильно ли указан юзернейм');
+    }
+});
 
 bot.action(/donate_(\d+)/, async (ctx) => {
     ctx.answerCbQuery();
@@ -267,7 +339,18 @@ async function notifyWaitlistMovement() {
         nextOrder.status = 'awaiting_payment'; await nextOrder.save();
         const tClient = await getUserT(nextOrder.userId);
         
-        await bot.telegram.sendMessage(nextOrder.userId, tClient('queue_reached', { price: nextOrder.price, orderId: nextOrder._id.toString().slice(-6) }), { parse_mode: 'Markdown', ...Markup.inlineKeyboard([[Markup.button.callback(tClient('btn_send_receipt'), `pay_${nextOrder._id}`)]]) });
+        const uah = nextOrder.priceUah || nextOrder.price;
+        const usdt = nextOrder.priceUsdt || '...';
+        const stars = nextOrder.priceStars || '...';
+
+        await bot.telegram.sendMessage(nextOrder.userId, tClient('queue_reached', { uah, usdt, stars }), { 
+            parse_mode: 'Markdown', 
+            ...Markup.inlineKeyboard([
+                [Markup.button.callback(tClient('btn_method_uah'), `method_uah_${nextOrder._id}`)],
+                [Markup.button.callback(tClient('btn_method_usdt'), `method_usdt_${nextOrder._id}`)],
+                [Markup.button.callback(tClient('btn_method_stars'), `method_stars_${nextOrder._id}`)]
+            ]) 
+        });
         await bot.telegram.sendMessage(process.env.ADMIN_ID, `🚨 **ЗАКАЗ ИЗ ОЧЕРЕДИ ПЕРЕШЕЛ К ОПЛАТЕ!**\n👤 ${nextOrder.username}`);
     }
 }
@@ -290,35 +373,91 @@ bot.command('admin', async (ctx) => {
 });
 
 bot.action(/accept_(.+)/, async (ctx) => {
-    const order = await Order.findById(ctx.match[1]); 
-    if (!order || order.status !== 'pending') return ctx.answerCbQuery('Обработан!', { show_alert: true });
-    const active = await Order.countDocuments({ status: { $in: ['accepted', 'awaiting_payment'] } });
-    const tClient = await getUserT(order.userId);
+    try {
+        const order = await Order.findById(ctx.match[1]); 
+        if (!order || order.status !== 'pending') return ctx.answerCbQuery('Обработан!', { show_alert: true });
+        const active = await Order.countDocuments({ status: { $in: ['accepted', 'awaiting_payment'] } });
+        const tClient = await getUserT(order.userId);
 
-    const maxSlots = await getMaxSlots();
-if (!order.isUrgent && active >= maxSlots) {
-        order.status = 'waitlist'; await order.save();
-        await bot.telegram.sendMessage(order.userId, tClient('order_queued'), { parse_mode: 'Markdown' });
-        await editMessageSafe(ctx, '\n\n**[ В ОЧЕРЕДЬ 🟠 ]**');
-    } else {
-        order.status = 'awaiting_payment'; await order.save();
-        await bot.telegram.sendMessage(order.userId, tClient('order_accepted', { price: order.price, orderId: order._id.toString().slice(-6) }), { 
-    parse_mode: 'Markdown', 
-    ...Markup.inlineKeyboard([[Markup.button.callback(tClient('btn_send_receipt'), `pay_${order.id}`)]]) 
-});
-        await editMessageSafe(ctx, '\n\n**[ ОЖИДАЕТ ОПЛАТУ 🟡 ]**');
+        const maxSlots = await getMaxSlots();
+        if (!order.isUrgent && active >= maxSlots) {
+            order.status = 'waitlist'; await order.save();
+            await bot.telegram.sendMessage(order.userId, tClient('order_queued'), { parse_mode: 'Markdown' });
+            await editMessageSafe(ctx, '\n\n**[ В ОЧЕРЕДЬ 🟠 ]**');
+        } else {
+            order.status = 'awaiting_payment'; await order.save();
+            
+            const uah = order.priceUah || order.price;
+            const usdt = order.priceUsdt || '...';
+            const stars = order.priceStars || '...';
+
+            await bot.telegram.sendMessage(order.userId, tClient('order_accepted', { uah, usdt, stars }), { 
+                parse_mode: 'Markdown', 
+                ...Markup.inlineKeyboard([
+                    [Markup.button.callback(tClient('btn_method_uah'), `method_uah_${order.id}`)],
+                    [Markup.button.callback(tClient('btn_method_usdt'), `method_usdt_${order.id}`)],
+                    [Markup.button.callback(tClient('btn_method_stars'), `method_stars_${order.id}`)]
+                ]) 
+            });
+            await editMessageSafe(ctx, '\n\n**[ ОЖИДАЕТ ОПЛАТУ 🟡 ]**');
+        }
+        ctx.answerCbQuery('Принят!');
+    } catch (error) {
+        console.error('Ошибка в action accept:', error.message);
+        ctx.answerCbQuery('Ошибка! Возможно, юзер заблокировал бота.', { show_alert: true });
     }
-    ctx.answerCbQuery('Принят!');
+});
+
+bot.action(/method_uah_(.+)/, async (ctx) => {
+    ctx.answerCbQuery();
+    const orderId = ctx.match[1];
+    ctx.scene.session.currentOrderId = orderId;
+    ctx.scene.session.paymentMethod = 'UAH';
+    
+    await ctx.reply(ctx.t('pay_uah_details'), { parse_mode: 'Markdown' });
+    ctx.scene.enter('PAYMENT_SCENE');
+});
+
+bot.action(/method_usdt_(.+)/, async (ctx) => {
+    ctx.answerCbQuery();
+    const orderId = ctx.match[1];
+    const order = await Order.findById(orderId);
+    ctx.scene.session.currentOrderId = orderId;
+    ctx.scene.session.paymentMethod = 'USDT';
+    
+    await ctx.reply(ctx.t('pay_usdt_details', { usdt: order.priceUsdt }), { parse_mode: 'Markdown' });
+    ctx.scene.enter('PAYMENT_SCENE');
+});
+
+bot.action(/method_stars_(.+)/, async (ctx) => {
+    ctx.answerCbQuery();
+    const orderId = ctx.match[1];
+    const order = await Order.findById(orderId);
+    
+    await ctx.replyWithInvoice({ 
+        title: ctx.t('pay_stars_title'), 
+        description: ctx.t('pay_stars_desc', { orderId: orderId.slice(-6) }), 
+        payload: `payorder_${orderId}`, 
+        provider_token: '', 
+        currency: 'XTR', 
+        prices: [{ label: ctx.t('pay_stars_label'), amount: order.priceStars }] 
+    });
 });
 
 bot.action(/decline_(.+)/, async (ctx) => {
-    const order = await Order.findByIdAndUpdate(ctx.match[1], { status: 'declined' });
-    if (order) {
-        const tClient = await getUserT(order.userId);
-        await bot.telegram.sendMessage(order.userId, tClient('order_declined'));
-        await editMessageSafe(ctx, '\n\n**[ ОТКЛОНЁН 🔴 ]**');
+    try {
+        const order = await Order.findByIdAndUpdate(ctx.match[1], { status: 'declined' });
+        if (order) {
+            const tClient = await getUserT(order.userId);
+            await bot.telegram.sendMessage(order.userId, tClient('order_declined'));
+            await editMessageSafe(ctx, '\n\n**[ ОТКЛОНЁН 🔴 ]**');
+        }
+        ctx.answerCbQuery('Отклонен');
+    } catch (error) {
+        console.error('Ошибка в action decline:', error.message);
+        ctx.answerCbQuery('Ошибка! Возможно, юзер заблокировал бота.', { show_alert: true });
+        await editMessageSafe(ctx, '\n\n**[ ОТКЛОНЁН 🔴 (Бот заблокирован юзером) ]**');
     }
-    ctx.answerCbQuery('Отклонен');
 });
 
 bot.action(/ban_(.+)_(.+)/, async (ctx) => {
@@ -330,7 +469,27 @@ bot.action(/ban_(.+)_(.+)/, async (ctx) => {
     ctx.answerCbQuery('Забанен');
 });
 
-bot.action(/pay_(.+)/, (ctx) => { ctx.answerCbQuery(); ctx.scene.session.currentOrderId = ctx.match[1]; ctx.scene.enter('PAYMENT_SCENE'); });
+bot.action(/pay_(.+)/, async (ctx) => { 
+    ctx.answerCbQuery(); 
+    const orderId = ctx.match[1];
+    const order = await Order.findById(orderId);
+    if (!order) return;
+
+    const uah = order.priceUah || order.price;
+    const usdt = order.priceUsdt || '...';
+    const stars = order.priceStars || '...';
+
+    const acceptText = ctx.t('payment_menu', { uah, usdt, stars });
+    
+    await ctx.reply(acceptText, {
+        parse_mode: 'Markdown',
+        ...Markup.inlineKeyboard([
+            [Markup.button.callback(ctx.t('btn_method_uah'), `method_uah_${orderId}`)],
+            [Markup.button.callback(ctx.t('btn_method_usdt'), `method_usdt_${orderId}`)],
+            [Markup.button.callback(ctx.t('btn_method_stars'), `method_stars_${orderId}`)]
+        ])
+    });
+});
 
 bot.action(/confirm_payment_(.+)/, async (ctx) => {
     const order = await Order.findByIdAndUpdate(ctx.match[1], { status: 'accepted' });
@@ -362,6 +521,7 @@ bot.on('pre_checkout_query', (ctx) => ctx.answerPreCheckoutQuery(true));
 bot.on('successful_payment', async (ctx) => {
     const pl = ctx.message.successful_payment.invoice_payload;
     const amt = ctx.message.successful_payment.total_amount;
+    
     if (pl.startsWith('tip_')) {
         await Order.findByIdAndUpdate(pl.split('_')[1], { tipAmount: amt });
         await ctx.reply(ctx.t('thanks_tip', { amount: amt }));
@@ -369,6 +529,15 @@ bot.on('successful_payment', async (ctx) => {
     } else if (pl.startsWith('donate_')) {
         await ctx.reply(ctx.t('thanks_donate', { amount: amt }));
         await bot.telegram.sendMessage(process.env.ADMIN_ID, `💸 **ДОНАТ!** ${amt} ⭐️`);
+    } else if (pl.startsWith('payorder_')) {
+        const orderId = pl.split('_')[1];
+        await Order.findByIdAndUpdate(orderId, { status: 'accepted' });
+        
+        await ctx.reply(ctx.t('stars_success'));
+        
+        await bot.telegram.sendMessage(process.env.ADMIN_ID, `⭐️ **ОПЛАТА ЗВЕЗДАМИ!**\nЗаказ #${orderId.slice(-6)} автоматически подтвержден (${amt} XTR).`, 
+            Markup.inlineKeyboard([[Markup.button.callback('🏁 Арт готов!', `finish_${orderId}`)]])
+        );
     }
 });
 

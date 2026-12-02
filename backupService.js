@@ -1,33 +1,36 @@
-const fs = require('fs');
-const path = require('path');
 const Order = require('./models/Order');
 const BannedUser = require('./models/BannedUser');
 
-async function runBackup() {
+async function runBackup(bot) {
     try {
-        const backupDir = path.join(__dirname, 'backups');
-        
-        if (!fs.existsSync(backupDir)) {
-            fs.mkdirSync(backupDir);
-        }
-
         const dateStr = new Date().toISOString().split('T')[0];
         
-        const orders = await Order.find();
-        const bans = await BannedUser.find();
+        // Собираем все данные в один красивый объект
+        const backupData = JSON.stringify({
+            orders: await Order.find(),
+            bans: await BannedUser.find()
+        }, null, 2);
 
-        fs.writeFileSync(path.join(backupDir, `orders_${dateStr}.json`), JSON.stringify(orders, null, 2));
-        fs.writeFileSync(path.join(backupDir, `bans_${dateStr}.json`), JSON.stringify(bans, null, 2));
+        // Превращаем текст в буфер для отправки файлом (без сохранения на диск)
+        const buffer = Buffer.from(backupData, 'utf-8');
 
-        console.log(`✅ Авто-бекап базы данных успешно сохранен (${dateStr})`);
+        // Отправляем файл прямо в секретный канал
+        await bot.telegram.sendDocument(process.env.BACKUP_CHANNEL_ID, {
+            source: buffer,
+            filename: `roni_database_backup_${dateStr}.json`
+        }, {
+            caption: `📦 Авто-бекап базы данных за ${dateStr}`
+        });
+
+        console.log(`✅ Облачный бекап успешно отправлен в Telegram (${dateStr})`);
     } catch (error) {
-        console.error('❌ Ошибка при создании бекапа:', error);
+        console.error('❌ Ошибка при создании облачного бекапа:', error.message);
     }
 }
 
-function startAutoBackups() {
-    runBackup();
-    setInterval(runBackup, 24 * 60 * 60 * 1000);
+function startAutoBackups(bot) {
+    runBackup(bot); // Делаем бэкап при старте сервера
+    setInterval(() => runBackup(bot), 24 * 60 * 60 * 1000); // И затем раз в сутки
 }
 
 module.exports = { startAutoBackups };
