@@ -1,4 +1,40 @@
-require('dotenv').config();
+const fs = require('fs');
+const path = require('path');
+const dotenv = require('dotenv');
+
+// `npm run dev` запускает с флагом --dev: отдельный .env.dev (тестовый бот + тестовая база),
+// всегда long polling, бэкапы — только если явно задан BACKUP_CHANNEL_ID в .env.dev
+const IS_DEV = process.argv.includes('--dev');
+loadEnv();
+
+function loadEnv() {
+    if (!IS_DEV) {
+        dotenv.config({ quiet: true });
+        return;
+    }
+
+    const devPath = path.join(__dirname, '.env.dev');
+    if (!fs.existsSync(devPath)) {
+        console.error('❌ Для dev-режима нужен файл .env.dev.\n' +
+            '   Скопируй .env.dev.example в .env.dev и впиши токен ТЕСТОВОГО бота и ТЕСТОВУЮ базу.');
+        process.exit(1);
+    }
+    dotenv.config({ path: devPath, quiet: true });
+
+    // Защита боевого бота: при старте polling Telegraf снимает webhook, и с боевым токеном
+    // прод перестал бы получать сообщения. С боевой базой тесты испортили бы реальные заказы.
+    const prodPath = path.join(__dirname, '.env');
+    if (fs.existsSync(prodPath)) {
+        const prod = dotenv.parse(fs.readFileSync(prodPath));
+        const clashes = ['BOT_TOKEN', 'MONGO_URI'].filter(key => prod[key] && prod[key] === process.env[key]);
+        if (clashes.length) {
+            console.error(`❌ В .env.dev ${clashes.join(' и ')} ${clashes.length > 1 ? 'совпадают' : 'совпадает'} с боевым .env. Dev-режим не запущен.\n` +
+                '   Создай тестового бота через @BotFather и отдельную базу (или другое имя базы в MONGO_URI).');
+            process.exit(1);
+        }
+    }
+}
+
 const mongoose = require('mongoose');
 const bot = require('./bot');
 const createServer = require('./server');
@@ -6,6 +42,11 @@ const { startAutoBackups } = require('./backupService');
 const { startPaymentExpiryJob } = require('./queueService');
 
 const PORT = Number(process.env.PORT) || 3000;
+
+if (IS_DEV) {
+    console.log('🧪 DEV-режим: настройки из .env.dev, long polling' +
+        (process.env.BACKUP_CHANNEL_ID ? '' : ', бэкапы выключены'));
+}
 
 mongoose.connect(process.env.MONGO_URI)
     .then(() => {
@@ -17,7 +58,8 @@ mongoose.connect(process.env.MONGO_URI)
 
 const app = createServer(bot);
 
-if (process.env.WEBHOOK_DOMAIN) {
+// В dev всегда polling: webhook требует публичный HTTPS-домен
+if (process.env.WEBHOOK_DOMAIN && !IS_DEV) {
     const webhookPath = `/telegraf/${bot.secretPathComponent()}`;
 
     app.use(bot.webhookCallback(webhookPath));

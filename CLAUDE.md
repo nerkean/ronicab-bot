@@ -5,9 +5,15 @@
 
 ## Стек и запуск
 - Node.js 24 (CommonJS), **Telegraf 4.16**, **Express 5**, **Mongoose 9** (MongoDB), multer, axios, form-data, helmet, express-rate-limit.
-- `npm run dev` (nodemon) / `npm start` / `npm run prod` (pm2, имя `roni-bot`, **только один инстанс**: блокировка очереди живёт в памяти процесса).
+- `npm start` / `npm run prod` (pm2, имя `roni-bot`, **только один инстанс**: блокировка очереди живёт в памяти процесса) — боевой режим, `.env`.
+- `npm run dev` — **dev-режим** (`nodemon index.js --dev`):
+  - читает только `.env.dev` (шаблон — `.env.dev.example`); без него не стартует;
+  - **отказывается запускаться**, если `BOT_TOKEN` или `MONGO_URI` совпадают с боевым `.env`. Причина: при старте polling Telegraf вызывает `deleteWebhook`, и боевой бот перестал бы получать апдейты;
+  - всегда long polling (`WEBHOOK_DOMAIN` игнорируется), бэкапы выключены, если в `.env.dev` нет `BACKUP_CHANNEL_ID`;
+  - Mini App в dev требует HTTPS-туннель на `localhost:PORT` (cloudflared/ngrok) в `WEBAPP_URL` и тестового бота с этим URL в @BotFather;
+  - nodemon перезапускает при изменении `.js`/`.json` и игнорирует `public/` (`nodemon.json`), HTML подхватывается без рестарта.
 - Порт: `PORT` из env, по умолчанию 3000.
-- Если задан `WEBHOOK_DOMAIN`, бот работает через webhook, иначе через long polling.
+- Если задан `WEBHOOK_DOMAIN` (и не dev), бот работает через webhook, иначе через long polling.
 - Тестов в репозитории нет, линтера и сборки тоже. Фронтенд — статические HTML с inline-JS, без бандлера.
 - Mongoose 9: в `findOneAndUpdate` используем `{ returnDocument: 'after' }`, а не устаревшее `{ new: true }`.
 
@@ -25,7 +31,7 @@
 | `priceService.js` | Прайс: расчёт цены, белый список значений формы, отдача в форму, редактирование из админки |
 | `settingsService.js` | Настройки key/value (`SETTINGS_SCHEMA`) с валидацией |
 | `i18n.js` | `makeT`, `getUserT`, `escapeHtml`, определение языка — общие для бота и сервера |
-| `backupService.js` | Раз в сутки и при старте отправляет JSON-дамп (заказы без картинок, баны, настройки, прайс) в `BACKUP_CHANNEL_ID` |
+| `backupService.js` | Раз в час проверяет, прошли ли сутки с последнего успешного бэкапа (`Settings.last_backup_at`, служебный ключ). Если прошли — отправляет JSON-дамп (заказы без картинок, баны, настройки, прайс) в `BACKUP_CHANNEL_ID`. Перезапуски не плодят дублей; неудачная отправка повторяется через час. Без `BACKUP_CHANNEL_ID` выключен |
 | `models/` | `Order`, `User` (язык), `BannedUser`, `Settings`, `Session` (сессии Telegraf), `PriceConfig` (один документ) |
 | `locales/ru.json`, `en.json` | Тексты; **HTML-разметка** (`<b>`, `<code>`), плейсхолдеры `{name}` |
 | `public/index.html` | Mini App: форма заказа (цены берёт из `/api/prices`) |

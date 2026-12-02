@@ -1,0 +1,5 @@
+{
+  "ext": "js,json",
+  "ignore": ["public/*", "node_modules/*", "package-lock.json", "package.json"],
+  "delay": 500
+}

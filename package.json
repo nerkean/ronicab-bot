@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "dev": "nodemon index.js",
+    "dev": "nodemon index.js --dev",
     "prod": "pm2 start index.js --name \"roni-bot\"",
     "stop": "pm2 stop roni-bot",
     "restart": "pm2 restart roni-bot"
@@ -25,5 +25,8 @@
     "mongoose": "^9.7.1",
     "multer": "^2.2.0",
     "telegraf": "^4.16.3"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
   }
 }
