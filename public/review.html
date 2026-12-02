@@ -261,16 +261,22 @@
         applyTheme();
         tg.onEvent('themeChanged', applyTheme);
 
+        // Языки: ru, uk, en. Логика как у detectLang в i18n.js (бот).
+        const SUPPORTED_LANGS = ['ru', 'uk', 'en'];
+        const LANG_LABELS = { ru: 'RU', uk: 'UA', en: 'EN' };
+        function pickLang(code) {
+            code = String(code || '').toLowerCase().split('-')[0];
+            if (SUPPORTED_LANGS.includes(code)) return code;
+            return ['be', 'kk', 'uz', 'ky', 'tg', 'hy', 'az'].includes(code) ? 'ru' : 'en';
+        }
+        function nextLang(code) {
+            return SUPPORTED_LANGS[(SUPPORTED_LANGS.indexOf(code) + 1) % SUPPORTED_LANGS.length];
+        }
+
         async function loadLanguage(langOverride) {
-            let userLang = langOverride;
-            if (!userLang) {
-                userLang = urlParams.get('lang');
-                if (!userLang) {
-                    userLang = ['ru', 'uk', 'be', 'kk', 'uz'].includes(tg.initDataUnsafe?.user?.language_code) ? 'ru' : 'en';
-                }
-            }
-            currentLangCode = userLang;
-            document.getElementById('current-lang').innerText = currentLangCode.toUpperCase();
+            currentLangCode = pickLang(langOverride || urlParams.get('lang') || tg.initDataUnsafe?.user?.language_code);
+            document.documentElement.lang = currentLangCode;
+            document.getElementById('current-lang').innerText = LANG_LABELS[currentLangCode];
             
             try {
                 const res = await fetch(`/api/locales/${currentLangCode}`);
@@ -306,7 +312,7 @@
 
         function toggleLang() {
             tg.HapticFeedback.impactOccurred('light');
-            const newLang = currentLangCode === 'ru' ? 'en' : 'ru';
+            const newLang = nextLang(currentLangCode);
             
             const fab = document.getElementById('lang-fab');
             fab.classList.add('expanded');

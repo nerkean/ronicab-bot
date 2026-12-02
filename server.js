@@ -14,7 +14,7 @@ const {
 } = require('./priceService');
 const { getSettings, normalizeSettings, updateSettings } = require('./settingsService');
 const { notifyWaitlistMovement, declineUnpaidOrdersOf, ACTIVE_STATUSES } = require('./queueService');
-const { getUserT, escapeHtml } = require('./i18n');
+const { getUserT, escapeHtml, normalizeLang } = require('./i18n');
 const Order = require('./models/Order');
 const BannedUser = require('./models/BannedUser');
 
@@ -109,7 +109,7 @@ module.exports = function createServer(bot) {
 
     app.get('/privacy-policy', (req, res) => res.sendFile(path.join(__dirname, 'public', 'privacy-policy.html')));
     app.get('/api/locales/:lang', (req, res) => {
-        const lang = req.params.lang === 'en' ? 'en' : 'ru';
+        const lang = normalizeLang(req.params.lang);
         res.sendFile(path.join(__dirname, 'locales', `${lang}.json`));
     });
 

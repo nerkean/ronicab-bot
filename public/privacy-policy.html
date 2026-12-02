@@ -67,13 +67,26 @@
         let langDict = {};
         let currentLangCode = 'ru';
 
+        // Языки: ru, uk, en. Логика как у detectLang в i18n.js (бот).
+        const SUPPORTED_LANGS = ['ru', 'uk', 'en'];
+        const LANG_LABELS = { ru: 'RU', uk: 'UA', en: 'EN' };
+        function pickLang(code) {
+            code = String(code || '').toLowerCase().split('-')[0];
+            if (SUPPORTED_LANGS.includes(code)) return code;
+            return ['be', 'kk', 'uz', 'ky', 'tg', 'hy', 'az'].includes(code) ? 'ru' : 'en';
+        }
+        function nextLang(code) {
+            return SUPPORTED_LANGS[(SUPPORTED_LANGS.indexOf(code) + 1) % SUPPORTED_LANGS.length];
+        }
+
         async function loadLanguage(langOverride) {
             const urlParams = new URLSearchParams(window.location.search);
             const urlLang = urlParams.get('lang');
             const code = langOverride || urlLang || tg.initDataUnsafe?.user?.language_code || 'ru';
-            currentLangCode = ['ru', 'uk', 'be', 'kk', 'uz'].includes(code) ? 'ru' : 'en';
+            currentLangCode = pickLang(code);
+            document.documentElement.lang = currentLangCode;
             
-            document.getElementById('current-lang').innerText = currentLangCode.toUpperCase();
+            document.getElementById('current-lang').innerText = LANG_LABELS[currentLangCode];
             
             try {
                 const res = await fetch(`/api/locales/${currentLangCode}`);
@@ -89,7 +102,7 @@
         }
 
         function toggleLang() {
-            loadLanguage(currentLangCode === 'ru' ? 'en' : 'ru');
+            loadLanguage(nextLang(currentLangCode));
         }
 
         loadLanguage();

@@ -4,7 +4,7 @@ const SessionModel = require('./models/Session');
 const Order = require('./models/Order');
 const BannedUser = require('./models/BannedUser');
 const User = require('./models/User');
-const { ru, en, detectLang, makeT, getUserT, getUserLang, escapeHtml } = require('./i18n');
+const { LANGS, LANG_NAMES, detectLang, normalizeLang, makeT, allTranslations, getUserT, getUserLang, escapeHtml } = require('./i18n');
 const { getSettings, getSetting } = require('./settingsService');
 const { getPublicPrices } = require('./priceService');
 const {
@@ -69,8 +69,8 @@ bot.use(async (ctx, next) => {
         user = new User({ userId: ctx.from.id, lang: detectLang(ctx.from.language_code) });
         await user.save();
     }
-    ctx.userLang = user.lang;
-    ctx.t = makeT(user.lang);
+    ctx.userLang = normalizeLang(user.lang);
+    ctx.t = makeT(ctx.userLang);
     return next();
 });
 
@@ -258,14 +258,26 @@ const startHandler = async (ctx) => {
     }
 };
 
+// Выбор языка: инлайн-кнопки со всеми языками, текущий отмечен галочкой
 const languageHandler = async (ctx) => {
-    const user = await User.findOne({ userId: ctx.from.id });
-    user.lang = user.lang === 'ru' ? 'en' : 'ru';
-    await user.save();
-    ctx.userLang = user.lang;
-    ctx.t = makeT(user.lang);
-    await ctx.reply(ctx.t('lang_changed'), getMainMenu(ctx));
+    const buttons = LANGS.map(lang => [Markup.button.callback(
+        (lang === ctx.userLang ? '✅ ' : '') + LANG_NAMES[lang], `setlang_${lang}`
+    )]);
+    await ctx.reply(ctx.t('lang_choose'), Markup.inlineKeyboard(buttons));
 };
+
+bot.action(/^setlang_(.+)$/, async (ctx) => {
+    const lang = ctx.match[1];
+    if (!LANGS.includes(lang)) return ctx.answerCbQuery().catch(() => {});
+
+    await User.updateOne({ userId: ctx.from.id }, { lang }, { upsert: true });
+    ctx.userLang = lang;
+    ctx.t = makeT(lang);
+    ctx.answerCbQuery().catch(() => {});
+    await ctx.deleteMessage().catch(() => {});
+    // Новое главное меню — чтобы кнопки клавиатуры сменили язык
+    await ctx.reply(ctx.t('lang_changed'), getMainMenu(ctx));
+});
 
 const helpHandler = async (ctx) => {
     const s = await getSettings();
@@ -327,7 +339,7 @@ const ordersHandler = async (ctx) => {
     const orders = await Order.find({ userId: ctx.from.id }).select('-imageBase64').sort({ createdAt: -1 }).limit(10);
     if (orders.length === 0) return ctx.reply(ctx.t('no_orders'));
 
-    const isEn = ctx.userLang === 'en';
+    const t = ctx.t;
     for (const order of orders) {
         const statusKey = `status_${order.status}`;
         const statusText = ctx.t(statusKey) !== statusKey ? ctx.t(statusKey) : order.status;
@@ -337,17 +349,17 @@ const ordersHandler = async (ctx) => {
             keyboard.push([Markup.button.callback('❌ ' + ctx.t('cancel'), `client_cancel_${order._id}`)]);
         }
 
-        const dateStr = new Date(order.createdAt).toLocaleDateString(isEn ? 'en-US' : 'ru-RU');
-        const descText = order.description ? escapeHtml(order.description) : (isEn ? 'No details' : 'Нет описания');
+        const dateStr = new Date(order.createdAt).toLocaleDateString(t('date_locale'));
+        const descText = order.description ? escapeHtml(order.description) : t('order_no_details');
 
         const orderText =
             `📦 <b>ID:</b> <code>${order._id.toString().slice(-6)}</code>\n` +
-            `🎨 <b>${isEn ? 'Format' : 'Формат'}:</b> ${escapeHtml(order.format)}\n` +
-            `🖌 <b>${isEn ? 'Color' : 'Покрас'}:</b> ${escapeHtml(order.color)}\n` +
-            `💰 <b>${isEn ? 'Price' : 'Цена'}:</b> ${order.priceUah || order.price} ${isEn ? 'UAH' : 'грн'}\n` +
-            `📅 <b>${isEn ? 'Date' : 'Дата'}:</b> ${dateStr}\n` +
-            `📝 <b>${isEn ? 'Details' : 'ТЗ'}:</b> ${descText}\n\n` +
-            `📌 <b>${isEn ? 'Status' : 'Статус'}:</b> ${statusText}`;
+            `🎨 <b>${t('order_label_format')}:</b> ${escapeHtml(order.format)}\n` +
+            `🖌 <b>${t('order_label_color')}:</b> ${escapeHtml(order.color)}\n` +
+            `💰 <b>${t('order_label_price')}:</b> ${order.priceUah || order.price} ${t('order_currency')}\n` +
+            `📅 <b>${t('order_label_date')}:</b> ${dateStr}\n` +
+            `📝 <b>${t('order_label_details')}:</b> ${descText}\n\n` +
+            `📌 <b>${t('order_label_status')}:</b> ${statusText}`;
 
         const extra = { parse_mode: 'HTML', ...Markup.inlineKeyboard(keyboard) };
         // Подпись к фото ограничена 1024 символами, длинное ТЗ отправляем текстом
@@ -363,22 +375,22 @@ bot.start(startHandler);
 bot.command('menu', startHandler);
 
 // Бот слушает тексты кнопок на обоих языках (+ старые варианты, которые могли остаться в клавиатурах у юзеров)
-bot.hears([ru.btn_lang, en.btn_lang, '🌍 Сменить язык (EN)', '🌍 Change Language (RU)'], languageHandler);
+bot.hears([...allTranslations('btn_lang'), '🌍 Сменить язык (EN)', '🌍 Change Language (RU)'], languageHandler);
 bot.command('language', languageHandler);
 
-bot.hears([ru.btn_help, en.btn_help], helpHandler);
+bot.hears(allTranslations('btn_help'), helpHandler);
 bot.command('help', helpHandler);
 
-bot.hears([ru.btn_socials, en.btn_socials], socialsHandler);
+bot.hears(allTranslations('btn_socials'), socialsHandler);
 bot.command('socials', socialsHandler);
 
-bot.hears([ru.btn_portfolio, en.btn_portfolio], portfolioHandler);
+bot.hears(allTranslations('btn_portfolio'), portfolioHandler);
 bot.command('portfolio', portfolioHandler);
 
-bot.hears([ru.btn_donate, en.btn_donate], donateHandler);
+bot.hears(allTranslations('btn_donate'), donateHandler);
 bot.command('donate', donateHandler);
 
-bot.hears([ru.btn_orders, en.btn_orders], ordersHandler);
+bot.hears(allTranslations('btn_orders'), ordersHandler);
 bot.command('orders', ordersHandler);
 
 // ==========================================

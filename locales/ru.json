@@ -124,5 +124,15 @@
 "portfolio_formats": "Формат",
 "portfolio_colors": "Покрас (доплата)",
 "portfolio_more": "Точную цену сразу покажет форма заказа ✨",
-"order_failed": "⚠️ Не удалось отправить заявку художнице. Попробуйте ещё раз через пару минут"
+"order_failed": "⚠️ Не удалось отправить заявку художнице. Попробуйте ещё раз через пару минут",
+"lang_choose": "🌍 Выберите язык:",
+"order_label_format": "Формат",
+"order_label_color": "Покрас",
+"order_label_price": "Цена",
+"order_label_date": "Дата",
+"order_label_details": "ТЗ",
+"order_label_status": "Статус",
+"order_no_details": "Нет описания",
+"order_currency": "грн",
+"date_locale": "ru-RU"
 }

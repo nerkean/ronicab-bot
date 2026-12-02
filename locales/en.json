@@ -124,5 +124,15 @@
 "portfolio_formats": "Format",
 "portfolio_colors": "Coloring (extra)",
 "portfolio_more": "The order form shows the exact price instantly ✨",
-"order_failed": "⚠️ Could not deliver your request to the artist. Please try again in a couple of minutes"
+"order_failed": "⚠️ Could not deliver your request to the artist. Please try again in a couple of minutes",
+"lang_choose": "🌍 Choose your language:",
+"order_label_format": "Format",
+"order_label_color": "Color",
+"order_label_price": "Price",
+"order_label_date": "Date",
+"order_label_details": "Details",
+"order_label_status": "Status",
+"order_no_details": "No details",
+"order_currency": "UAH",
+"date_locale": "en-US"
 }
