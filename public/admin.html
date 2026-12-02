@@ -724,7 +724,9 @@
             `;
             // Референс грузится отдельно: в списке заказов картинок нет, чтобы админка открывалась быстро
             if (o.hasReference) {
-                html += `<div class="detail-row"><span>Референс</span><div id="sheet-ref" class="sheet-img-placeholder"><i class="fa-solid fa-spinner fa-spin"></i> Загрузка...</div></div>`;
+                const refCount = o.referenceCount || 1;
+                html += `<div class="detail-row"><span>${refCount > 1 ? `Референсы (${refCount})` : 'Референс'}</span>` +
+                    Array.from({ length: refCount }, (_, i) => `<div id="sheet-ref-${i}" class="sheet-img-placeholder" style="margin-bottom:8px"><i class="fa-solid fa-spinner fa-spin"></i> Загрузка...</div>`).join('') + '</div>';
             }
             
             if (o.rating > 0) {
@@ -751,23 +753,27 @@
             }
 
             document.getElementById('order-sheet-overlay').classList.add('show');
-            if (o.hasReference) loadReference(o._id);
+            if (o.hasReference) {
+                refUrls.forEach(u => URL.revokeObjectURL(u));
+                refUrls = [];
+                for (let i = 0; i < (o.referenceCount || 1); i++) loadReference(o._id, i);
+            }
         }
 
-        let currentRefUrl = null;
-        async function loadReference(orderId) {
-            const box = document.getElementById('sheet-ref');
+        let refUrls = [];
+        async function loadReference(orderId, index) {
+            const box = document.getElementById('sheet-ref-' + index);
             try {
                 const res = await fetch('/api/admin/order/reference', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ orderId, initData: tg.initData })
+                    body: JSON.stringify({ orderId, index, initData: tg.initData })
                 });
                 if (!res.ok) throw new Error();
-                if (currentRefUrl) URL.revokeObjectURL(currentRefUrl);
-                currentRefUrl = URL.createObjectURL(await res.blob());
+                const url = URL.createObjectURL(await res.blob());
+                refUrls.push(url);
                 // Пока грузили, админ мог открыть другой заказ
-                const stillHere = document.getElementById('sheet-ref');
-                if (stillHere === box) box.outerHTML = `<img src="${currentRefUrl}" class="sheet-img">`;
+                const stillHere = document.getElementById('sheet-ref-' + index);
+                if (stillHere === box) box.outerHTML = `<img src="${url}" class="sheet-img" style="margin-bottom:8px">`;
             } catch {
                 if (box.isConnected) box.textContent = 'Не удалось загрузить референс';
             }

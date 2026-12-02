@@ -32,7 +32,7 @@
 | `analyticsService.js` | `computeMetrics` (средний чек, конверсия, доля просрочек/отмен/отказов, чаевые, средняя оценка) и `buildOrdersCsv` («;», BOM, защита от формул в Excel) |
 | `maintenanceService.js` | Раз в сутки удаляет `imageBase64` у закрытых заказов старше 90 дней |
 | `bot/` | Логика бота по модулям, каждый экспортирует `register(bot)`. `index.js` собирает их **в фиксированном порядке**: `middleware` (антиспам → язык → бан) → `scenes` (сцены + сессии в Mongo) → `menu` (/start, язык, FAQ, соцсети, портфолио, донаты, «Мои заказы») → `admin` (/admin, /post_rules, /open, /close) → `orders` (отмена, принять/отклонить/бан, подтверждение оплаты, готово, срок, возврат Stars) → `payments` (способы оплаты, Stars) → `account` (/delete_my_data) → `chat` (скетч, переписка) → `chat.registerRelay` (**последним**: ловит все необработанные сообщения) → `bot.catch`. Общие хелперы — `common.js` (`isAdmin`, `adminOnly`, `findOwnOrder`, `editMessageSafe`, `workKeyboard`, `getMainMenu`, `PORTFOLIO`) |
-| `server.js` | Express API для Mini App: `/healthz` (200 / 503 без базы — для аптайм-монитора), `/api/prices` (+ `commissionsOpen`), `/api/notify-open`, `/api/order`, `/api/review`, `/api/tip-invoice`, `/api/admin/*` (в т.ч. `/api/admin/export` — CSV всех заказов уходит художнице в чат документом) |
+| `server.js` | Express API для Mini App: `/healthz` (200 / 503 без базы — для аптайм-монитора), `/api/prices` (+ `commissionsOpen`, `queue`: свободные места, `work_days`, лимит картинок), `/api/notify-open`, `/api/order`, `/api/review`, `/api/tip-invoice`, `/api/admin/*` (в т.ч. `/api/admin/export` — CSV всех заказов уходит художнице в чат документом) |
 | `chatService.js` | Анонимная переписка клиент ↔ художница: `relayMessage` (copyMessage, не forward), связка «сообщение у художницы → заказ» (`ChatMessage`) для ответа свайпом, активный диалог (`User.chatOrderId`), `CHAT_STATUSES` |
 | `queueService.js` | Очередь: слоты, `withQueueLock`, продвижение листа ожидания, таймаут неоплаченных, общая логика бана |
 | `priceService.js` | Прайс: расчёт цены, белый список значений формы, отдача в форму, редактирование из админки |
@@ -42,7 +42,7 @@
 | `scripts/restore-backup.js` | Восстановление из JSON-бэкапа: `node scripts/restore-backup.js file.json [--env .env.dev] [--dry-run] [--wipe] [--yes]`. Проверяет схему, в непустую базу без `--wipe` не пишет, для `--wipe` просит ввести имя базы, в конце сверяет количество документов. Проверять бэкапы — восстановлением в dev-базу |
 | `models/` | `Order`, `User` (язык), `BannedUser`, `Settings`, `Session` (сессии Telegraf), `PriceConfig` (один документ), `ChatMessage` (связки для ответов свайпом, TTL 90 дней) |
 | `locales/ru.json`, `uk.json`, `en.json` | Тексты; **HTML-разметка** (`<b>`, `<code>`), плейсхолдеры `{name}` |
-| `public/index.html` | Mini App: форма заказа (цены берёт из `/api/prices`) |
+| `public/index.html` | Mini App: форма заказа. Цены и очередь — из `/api/prices` (без них экран ошибки с «Повторить», а не цены из разметки). Черновик (CloudStorage Telegram + localStorage, 30 дней), подсказки ТЗ и счётчик, до 3 референсов (сжатие до 1600px на телефоне), защита от двойной отправки, экран «Заявка отправлена» с номером, галерея портфолио со свайпом, системная «Назад» для модалок, полноэкранный режим на телефонах, вырезы экрана (`--tg-*-safe-area-inset-*`), радио-кнопки с клавиатурой, `prefers-reduced-motion` |
 | `public/review.html` | Mini App: отзыв + чаевые Stars (`?orderId=&lang=`) |
 | `public/admin.html` | Mini App: админка (заказы, статистика на Chart.js, ЧС, рассылка, настройки) |
 
@@ -70,7 +70,7 @@
 - **Удаление данных:** `/delete_my_data` (только без активных заказов) удаляет заказы, связки переписки, сессии и `User`; бан остаётся.
 - Оплата Stars, пришедшая в момент просрочки (`expired`), всё равно засчитывается.
 
-Референс: картинка из формы отправляется админу, в заказе хранится `referenceFileId` (file_id в Telegram). Старые заказы хранят `imageBase64`. Админка подгружает референс отдельно через `/api/admin/order/reference`; в списке заказов и в бэкапе картинок нет.
+Референсы: до 3 картинок из формы (поле `images`, старое `image` тоже принимается; лишние → 400). NSFW-фильтр проверяет каждую. Одна картинка уходит админу фото с подписью, несколько — альбомом, а заявка с кнопками — ответом на альбом. В заказе `referenceFileIds` (все file_id) и `referenceFileId` (первый). Старые заказы хранят `imageBase64`. Админка подгружает референсы отдельно через `/api/admin/order/reference` (`index` 0–2; в списке заказов `referenceCount`); в списке заказов и в бэкапе картинок нет.
 
 ## Конвенции
 - Тексты для клиента — только через `locales/*.json` и `ctx.t()` / `getUserT(userId)` из `i18n.js`. Новый ключ добавляй **во все три** файла (ключи и плейсхолдеры должны совпадать). Языки: `LANGS` в i18n.js; `uk` → украинский, остальные СНГ → русский, прочие → английский. Та же логика продублирована в `pickLang` в трёх страницах Mini App. Кнопки меню ловим через `allTranslations(key)`. Смена языка — инлайн-кнопки `setlang_<lang>`. Сообщения админу захардкожены на русском.
@@ -94,7 +94,7 @@
 - Браузерные проверки Mini App (`miniapp.test.js`, часть `i18n.test.js`) идут в headless Chrome через `puppeteer-core`; Chrome ищется сам или берётся из `CHROME_PATH`, без него эти проверки пропускаются.
 - Антиспам бота режет >5 апдейтов за 3 с: в длинных сценариях сдвигай часы (`Date.now`, см. integration.test.js) или делай паузу.
 - CI: `.github/workflows/test.yml` — lint + тесты на каждый push и PR (Node 24, Chrome из образа ubuntu-latest).
-- Файлы: integration (очередь, гонки, бан, прайс, безопасность API), backup, restore, reminder, i18n (+ страницы на uk), miniapp (CSP, SRI, Chart.js, админка в браузере), chat (переписка и скетч), insights (сроки, аналитика, CSV, автокурс; Монобанк — подмена `axios.get`), ops (возврат Stars, приём закрыт, удаление данных, уборка, алерты, /healthz, проверка env).
+- Файлы: integration (очередь, гонки, бан, прайс, безопасность API), backup, restore, reminder, i18n (+ страницы на uk), miniapp (CSP, SRI, Chart.js, админка в браузере), form (форма заказа в браузере: очередь, ошибка загрузки, черновик, подсказки, референсы, двойная отправка, экран успеха, галерея, клавиатура), chat (переписка и скетч), insights (сроки, аналитика, CSV, автокурс; Монобанк — подмена `axios.get`), ops (возврат Stars, приём закрыт, удаление данных, уборка, алерты, /healthz, проверка env).
 - Корректное завершение (SIGTERM) тестами не покрыто: на Windows сигнал дочернему процессу не доставить.
 - Внутри Telegram страницы руками не проверялись — только в обычном Chrome с поддельным initData.
 

@@ -10,6 +10,8 @@ const orderSchema = new mongoose.Schema({
     description: String,
     // Референс хранится в Telegram (file_id фото, отправленного админу).
     referenceFileId: { type: String, default: null },
+    // Все референсы заказа (до 3), первый совпадает с referenceFileId. У старых заказов поля нет.
+    referenceFileIds: { type: [String], default: undefined },
     // Устаревшее: старые заказы хранили картинку целиком. Новые сюда не пишут.
     imageBase64: String,
     status: { type: String, default: 'pending' },

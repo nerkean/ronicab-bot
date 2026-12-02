@@ -196,38 +196,161 @@
         .modal-simple-text { margin-bottom: 20px; color: var(--muted); font-size: 14px; text-align: center; }
         .custom-modal-btn { background: var(--urgent); color: #fff; border: none; padding: 16px; border-radius: 16px; font-size: 16px; font-weight: 700; width: 100%; cursor: pointer; transition: 0.2s; box-shadow: 0 8px 16px rgba(255, 149, 0, 0.25); margin-top: 12px; }
         .custom-modal-btn:active { transform: scale(0.96); box-shadow: 0 4px 8px rgba(255, 149, 0, 0.15); }
+
+        /* ВЫРЕЗЫ ЭКРАНА И ПОЛНОЭКРАННЫЙ РЕЖИМ: Telegram (Bot API 8.0+) сам выставляет эти переменные */
+        :root {
+            --safe-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+            --safe-bottom: calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px));
+            --ok: #34C759;
+        }
+        body { padding-top: calc(24px + var(--safe-top)); padding-bottom: calc(40px + var(--safe-bottom)); }
+        .lang-fab { top: calc(16px + var(--safe-top)); font-family: inherit; }
+        h1 { padding-right: 56px; }
+
+        /* Видимый фокус для клавиатуры и экранных дикторов */
+        .card-option:focus-visible, .lang-fab:focus-visible, button:focus-visible, .chip:focus-visible, .ref-add:focus-within {
+            outline: 3px solid var(--urgent); outline-offset: 2px;
+        }
+        .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+
+        /* СТАТУС ОЧЕРЕДИ */
+        .queue-card {
+            display: flex; align-items: center; gap: 12px; padding: 14px 16px; margin-bottom: 28px;
+            background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+            font-size: 14px; font-weight: 600; line-height: 1.35;
+        }
+        .queue-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; background: var(--ok); box-shadow: 0 0 0 4px rgba(52,199,89,0.18); }
+        .queue-card.full .queue-dot { background: var(--urgent); box-shadow: 0 0 0 4px rgba(255,149,0,0.18); }
+        .queue-sub { display: block; color: var(--muted); font-weight: 500; font-size: 13px; margin-top: 2px; }
+
+        /* ЗАГРУЗКА: плейсхолдеры вместо «прыгающих» цифр */
+        .skeleton, .is-loading .price-item span:last-child, .is-loading .breakdown-val {
+            color: transparent !important; border-radius: 8px;
+            background: linear-gradient(90deg, rgba(142,142,147,0.18) 25%, rgba(142,142,147,0.32) 50%, rgba(142,142,147,0.18) 75%);
+            background-size: 200% 100%; animation: shimmer 1.2s infinite linear;
+        }
+        .is-loading .price-item span:last-child { min-width: 64px; }
+        .queue-card.skeleton { min-height: 22px; border-color: transparent; }
+        .queue-card.skeleton > * { visibility: hidden; }
+        @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+        /* ПОЛНОЭКРАННЫЕ СОСТОЯНИЯ: ошибка загрузки и «заявка отправлена» */
+        .screen {
+            position: fixed; inset: 0; z-index: 1500; background: var(--bg);
+            display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+            padding: calc(32px + var(--safe-top)) 28px calc(32px + var(--safe-bottom)); box-sizing: border-box; overflow-y: auto;
+        }
+        .screen.show { display: flex; animation: fadeInUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .screen-icon { width: 88px; height: 88px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 38px; margin-bottom: 24px; }
+        .screen h2 { font-size: 26px; font-weight: 800; margin: 0 0 8px; letter-spacing: -0.03em; }
+        .screen p { color: var(--muted); font-size: 15px; margin: 0 0 24px; line-height: 1.45; max-width: 320px; }
+        .screen-btn { background: var(--accent); color: var(--bg); border: none; padding: 16px 28px; border-radius: 16px; font: 700 16px 'Inter', sans-serif; cursor: pointer; min-width: 200px; }
+        .screen-btn:active { transform: scale(0.96); }
+        #error-screen .screen-icon { background: rgba(255,59,48,0.12); color: #FF3B30; }
+        #success-screen .screen-icon { background: rgba(52,199,89,0.14); color: var(--ok); animation: pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        @keyframes pop { 0% { transform: scale(0.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+        .order-badge { display: inline-block; background: var(--card-bg); padding: 6px 14px; border-radius: 30px; font-weight: 800; font-size: 15px; margin-bottom: 28px; letter-spacing: 0.02em; }
+        .steps { list-style: none; padding: 0; margin: 0 0 32px; text-align: left; max-width: 340px; width: 100%; }
+        .steps li { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 16px; font-size: 15px; font-weight: 500; line-height: 1.4; }
+        .steps .num { flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--border); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; }
+
+        /* ТЗ: подсказки и счётчик */
+        .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+        .chip { background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 20px; padding: 7px 12px; font: 600 13px 'Inter', sans-serif; cursor: pointer; transition: 0.2s; }
+        .chip::before { content: '+ '; color: var(--muted); }
+        .chip:active { transform: scale(0.95); }
+        .chip.used { opacity: 0.45; }
+        .chip.used::before { content: '✓ '; }
+        .desc-hint { font-size: 13px; color: var(--muted); font-weight: 500; margin: -4px 0 10px; }
+        .desc-counter { text-align: right; font-size: 12px; color: var(--muted); font-weight: 600; margin-top: 6px; font-variant-numeric: tabular-nums; }
+        .desc-counter.near { color: var(--urgent); }
+
+        /* РЕФЕРЕНСЫ: до 3 картинок */
+        .ref-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .ref-thumb { position: relative; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: var(--card-bg); }
+        .ref-thumb img { width: 100%; height: 100%; object-fit: cover; cursor: pointer; display: block; }
+        .ref-thumb.processing img { opacity: 0.4; }
+        .ref-remove {
+            position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border-radius: 50%; border: none;
+            background: rgba(0,0,0,0.6); color: #fff; font-size: 16px; line-height: 1; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+        }
+        .ref-add {
+            position: relative; aspect-ratio: 1; border: 2px dashed var(--border); border-radius: 14px; background: var(--surface);
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+            color: var(--muted); font-size: 13px; font-weight: 700; cursor: pointer; transition: 0.2s;
+        }
+        .ref-add i { font-size: 22px; color: var(--text); opacity: 0.8; }
+        .ref-add input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+        .ref-req { font-size: 13px; color: var(--muted); margin-top: 10px; font-weight: 500; }
+
+        /* ЧЕРНОВИК */
+        .toast {
+            position: fixed; left: 50%; bottom: calc(20px + var(--safe-bottom)); transform: translate(-50%, 20px); z-index: 1200;
+            background: var(--receipt-bg); color: #fff; padding: 12px 16px; border-radius: 14px; font-size: 14px; font-weight: 600;
+            display: flex; align-items: center; gap: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+            opacity: 0; pointer-events: none; transition: 0.35s cubic-bezier(0.16, 1, 0.3, 1); white-space: nowrap;
+        }
+        .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+        .toast button { background: none; border: none; color: var(--urgent); font: 700 14px 'Inter', sans-serif; cursor: pointer; padding: 0; }
+
+        /* ГАЛЕРЕЯ: свайп между работами */
+        .image-modal { touch-action: pan-y; }
+        .image-modal .modal-content { transition: transform 0.25s ease, opacity 0.25s ease; user-select: none; -webkit-user-drag: none; }
+        .image-modal .close-btn { top: calc(20px + var(--safe-top)); border: none; }
+        .gallery-nav {
+            position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; border: none;
+            background: rgba(255,255,255,0.2); color: #fff; font-size: 18px; cursor: pointer; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+        }
+        .gallery-nav.prev { left: 12px; } .gallery-nav.next { right: 12px; }
+        .gallery-counter { position: absolute; bottom: calc(24px + var(--safe-bottom)); left: 50%; transform: translateX(-50%); color: #fff; font-weight: 700; font-size: 14px; background: rgba(255,255,255,0.15); padding: 6px 14px; border-radius: 20px; }
+        .gallery-label { position: absolute; top: calc(30px + var(--safe-top)); left: 20px; color: #fff; font-weight: 700; font-size: 15px; }
+        .image-modal.single .gallery-nav, .image-modal.single .gallery-counter { display: none; }
+        @media (hover: none) { .gallery-nav { display: none; } }
+
+        /* Меньше движения, если так настроено в системе */
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+            .fade-in-up { opacity: 1; transform: none; }
+        }
     </style>
 </head>
 <body class="loading">
 
     <!-- ПЛАВАЮЩАЯ КНОПКА (FAB) ЯЗЫКА -->
-    <div id="lang-fab" class="lang-fab fade-in-up" onclick="toggleLang()">
-        <i class="fa-solid fa-globe"></i>
+    <button type="button" id="lang-fab" class="lang-fab fade-in-up" onclick="toggleLang()" data-i18n-aria="web_lang_aria" aria-label="Сменить язык">
+        <i class="fa-solid fa-globe" aria-hidden="true"></i>
         <span class="lang-text" id="current-lang">RU</span>
-    </div>
+    </button>
 
     <h1 class="fade-in-up" data-i18n="web_title">Оформление заказа</h1>
     <p class="subtitle fade-in-up delay-1" data-i18n="web_subtitle">Заполни данную форму, и я сразу покажу цену</p>
 
     <!-- Показывается, когда художница закрыла приём заказов (настройка commissions_open) -->
-    <div id="closed-banner" style="display:none; background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 24px;">
+    <div id="closed-banner" role="status" style="display:none; background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 24px;">
         <div style="font-weight: 700; margin-bottom: 6px;" data-i18n="web_closed_title">🔒 Приём заказов временно закрыт</div>
         <div style="color: var(--muted); font-size: 14px;" data-i18n="web_closed_text">Художница сейчас не берёт новые заказы.</div>
+    </div>
+
+    <!-- Очередь: свободные места и примерный срок (из /api/prices → queue) -->
+    <div id="queue-card" class="queue-card skeleton fade-in-up delay-1" role="status" aria-live="polite">
+        <span class="queue-dot" aria-hidden="true"></span>
+        <span><span id="queue-text">&nbsp;</span><span class="queue-sub" id="queue-sub"></span></span>
     </div>
 
     <div class="form-group fade-in-up delay-1">
         <label class="main-label" data-i18n="web_portfolio_title">Примеры работ</label>
         <div class="portfolio-slider">
             <div class="portfolio-item">
-                <img src="https://i.ibb.co/9HVr32m5/photo-2026-01-31-19-24-32.jpg" alt="Sketch">
+                <img src="https://i.ibb.co/9HVr32m5/photo-2026-01-31-19-24-32.jpg" alt="Sketch" tabindex="0" role="button">
                 <span data-i18n="web_opt_sketch">Скетч</span>
             </div>
             <div class="portfolio-item">
-                <img src="https://i.ibb.co/Psrx6X7D/photo-2026-04-05-12-17-18.jpg" alt="Flat">
+                <img src="https://i.ibb.co/Psrx6X7D/photo-2026-04-05-12-17-18.jpg" alt="Flat" tabindex="0" role="button">
                 <span data-i18n="web_opt_flat">Базовые цвета</span>
             </div>
             <div class="portfolio-item">
-                <img src="https://i.ibb.co/j9YvqX5R/photo-2026-06-26-01-34-36.jpg" alt="Render">
+                <img src="https://i.ibb.co/j9YvqX5R/photo-2026-06-26-01-34-36.jpg" alt="Render" tabindex="0" role="button">
                 <span data-i18n="web_opt_render">Фулл рендер</span>
             </div>
         </div>
@@ -237,105 +360,114 @@
     <div class="form-group urgent-card fade-in-up delay-2">
         <div class="urgent-text">
             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
-                <span class="urgent-title" style="margin-bottom: 0;" data-i18n="web_urgent">Срочный заказ</span>
-                <button type="button" id="urgent-info-btn" style="background: rgba(255,149,0,0.15); border: none; width: 22px; height: 22px; border-radius: 50%; color: var(--urgent); font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 13px; transition: 0.2s; padding: 0;">?</button>
+                <label for="urgent" class="urgent-title" style="margin-bottom: 0;" data-i18n="web_urgent">Срочный заказ</label>
+                <button type="button" id="urgent-info-btn" data-i18n-aria="web_urgent_info_aria" aria-label="Подробнее о срочных заказах" style="background: rgba(255,149,0,0.15); border: none; width: 22px; height: 22px; border-radius: 50%; color: var(--urgent); font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 13px; transition: 0.2s; padding: 0;">?</button>
             </div>
-            <span class="urgent-desc" data-i18n="web_urgent_desc">Займусь артом вне очереди (+50% к цене)</span>
+            <span class="urgent-desc" id="urgent-desc" data-i18n="web_urgent_desc">Займусь артом вне очереди (+50% к цене)</span>
         </div>
         <label class="switch">
-            <input type="checkbox" id="urgent">
+            <input type="checkbox" id="urgent" aria-describedby="urgent-desc">
             <span class="slider"></span>
         </label>
     </div>
 
     <div class="form-group fade-in-up delay-3">
-        <label class="main-label" data-i18n="web_format">Размер / Формат</label>
-        <div class="card-group" data-category="format">
+        <label class="main-label" id="lbl-format" data-i18n="web_format">Размер / Формат</label>
+        <div class="card-group" data-category="format" role="radiogroup" aria-labelledby="lbl-format">
             <div class="card-option active" data-value="Full body" data-price="250">
-                <i class="fa-solid fa-person card-bg-icon"></i>
+                <i class="fa-solid fa-person card-bg-icon" aria-hidden="true"></i>
                 <span data-i18n="web_opt_full">В полный рост</span>
             </div>
             <div class="card-option" data-value="Half body" data-price="150">
-                <i class="fa-solid fa-shirt card-bg-icon"></i>
+                <i class="fa-solid fa-shirt card-bg-icon" aria-hidden="true"></i>
                 <span data-i18n="web_opt_half">По пояс</span>
             </div>
             <div class="card-option" data-value="Avatar" data-price="100">
-                <i class="fa-solid fa-circle-user card-bg-icon"></i>
+                <i class="fa-solid fa-circle-user card-bg-icon" aria-hidden="true"></i>
                 <span data-i18n="web_opt_avatar">Аватарка</span>
             </div>
         </div>
     </div>
 
     <div class="form-group fade-in-up delay-3">
-        <label class="main-label" data-i18n="web_color">Стиль / Покрас</label>
-        <div class="card-group" data-category="color">
+        <label class="main-label" id="lbl-color" data-i18n="web_color">Стиль / Покрас</label>
+        <div class="card-group" data-category="color" role="radiogroup" aria-labelledby="lbl-color">
             <div class="card-option active" data-value="Sketch" data-price="0">
-                <i class="fa-solid fa-pen card-bg-icon"></i>
+                <i class="fa-solid fa-pen card-bg-icon" aria-hidden="true"></i>
                 <span data-i18n="web_opt_sketch">Скетч</span>
             </div>
             <div class="card-option" data-value="Flat Colors" data-price="50">
-                <i class="fa-solid fa-palette card-bg-icon"></i>
+                <i class="fa-solid fa-palette card-bg-icon" aria-hidden="true"></i>
                 <span data-i18n="web_opt_flat">Базовые цвета</span>
             </div>
             <div class="card-option" data-value="Full Render" data-price="150">
-                <i class="fa-solid fa-wand-magic-sparkles card-bg-icon"></i>
+                <i class="fa-solid fa-wand-magic-sparkles card-bg-icon" aria-hidden="true"></i>
                 <span data-i18n="web_opt_render">Фулл рендер</span>
             </div>
         </div>
     </div>
 
     <div class="form-group fade-in-up delay-4">
-        <label class="main-label" data-i18n="web_chars">Количество персонажей</label>
-        <div class="card-group" data-category="characters">
+        <label class="main-label" id="lbl-chars" data-i18n="web_chars">Количество персонажей</label>
+        <div class="card-group" data-category="characters" role="radiogroup" aria-labelledby="lbl-chars">
             <div class="card-option active" data-value="1" data-mult="1.0">
-                <i class="fa-solid fa-user card-bg-icon"></i>
+                <i class="fa-solid fa-user card-bg-icon" aria-hidden="true"></i>
                 <span data-i18n="web_opt_char1">1 персонаж</span>
             </div>
             <div class="card-option" data-value="2" data-mult="1.9">
-                <i class="fa-solid fa-user-group card-bg-icon"></i>
+                <i class="fa-solid fa-user-group card-bg-icon" aria-hidden="true"></i>
                 <span data-i18n="web_opt_char2">2 персонажа</span>
             </div>
             <div class="card-option" data-value="3" data-mult="2.9">
-                <i class="fa-solid fa-users card-bg-icon"></i>
+                <i class="fa-solid fa-users card-bg-icon" aria-hidden="true"></i>
                 <span data-i18n="web_opt_char3">3 персонажа</span>
             </div>
         </div>
     </div>
 
     <div class="form-group fade-in-up delay-4">
-        <label class="main-label" data-i18n="web_bg">Фон</label>
-        <div class="card-group" data-category="background">
+        <label class="main-label" id="lbl-bg" data-i18n="web_bg">Фон</label>
+        <div class="card-group" data-category="background" role="radiogroup" aria-labelledby="lbl-bg">
             <div class="card-option active" data-value="None" data-price="0">
-                <i class="fa-regular fa-square card-bg-icon"></i>
+                <i class="fa-regular fa-square card-bg-icon" aria-hidden="true"></i>
                 <span data-i18n="web_opt_bg_none">Без фона / Заливка</span>
             </div>
             <div class="card-option" data-value="Simple" data-price="50">
-                <i class="fa-solid fa-image card-bg-icon"></i>
+                <i class="fa-solid fa-image card-bg-icon" aria-hidden="true"></i>
                 <span data-i18n="web_opt_bg_simple">Простой фон / Узоры</span>
             </div>
         </div>
     </div>
 
     <div class="form-group fade-in-up delay-5">
-        <label class="main-label" data-i18n="web_desc">Описание (ТЗ, пожелания, референсы)</label>
-        <textarea id="description" data-i18n-ph="web_desc_ph" placeholder="Пример: хочу арт в стиле киберпанк..."></textarea>
+        <label class="main-label" for="description" data-i18n="web_desc">Описание (ТЗ, пожелания, референсы)</label>
+        <div class="desc-hint" data-i18n="web_desc_hint">Что стоит указать — нажмите, чтобы добавить:</div>
+        <div class="chips" id="desc-chips">
+            <button type="button" class="chip" data-chip="web_chip_look">Внешность</button>
+            <button type="button" class="chip" data-chip="web_chip_pose">Поза</button>
+            <button type="button" class="chip" data-chip="web_chip_mood">Эмоция</button>
+            <button type="button" class="chip" data-chip="web_chip_purpose">Для чего арт</button>
+        </div>
+        <textarea id="description" maxlength="2000" aria-describedby="desc-counter" data-i18n-ph="web_desc_ph" placeholder="Пример: хочу арт в стиле киберпанк..."></textarea>
+        <div class="desc-counter" id="desc-counter" aria-live="polite">0 / 2000</div>
     </div>
 
     <div class="form-group fade-in-up delay-5">
-        <label class="main-label" data-i18n="web_ref">Референс (Картинка)</label>
-        <div class="file-upload" id="upload-box">
-            <input type="file" id="image" accept="image/jpeg, image/png, image/webp">
-            <i class="fa-solid fa-cloud-arrow-up upload-icon"></i>
-            <div class="text" id="upload-text" data-i18n="web_upload">Прикрепить фото</div>
-            <div class="req-text" data-i18n="web_upload_req">Макс. размер 10 МБ (JPEG, PNG)</div>
-            <img id="preview" class="preview-img">
+        <label class="main-label" id="lbl-ref" data-i18n="web_ref">Референсы (картинки)</label>
+        <div class="ref-grid" id="ref-grid" aria-labelledby="lbl-ref">
+            <label class="ref-add" id="ref-add">
+                <input type="file" id="image" accept="image/jpeg, image/png, image/webp" multiple>
+                <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                <span data-i18n="web_upload_add">Добавить</span>
+            </label>
         </div>
+        <div class="ref-req" data-i18n="web_upload_req">До 3 картинок, каждая до 10 МБ (JPEG, PNG, WebP)</div>
     </div>
 
    <!-- ЧЕК С ДЕТАЛИЗАЦИЕЙ -->
-    <div class="price-summary-card fade-in-up delay-5" id="price-container">
+    <div class="price-summary-card fade-in-up delay-5 is-loading" id="price-container" aria-live="polite">
         <div class="total-label" data-i18n="web_total">Итого к оплате:</div>
-        
+
         <div class="breakdown" id="receipt-breakdown">
             <div class="breakdown-row">
                 <span class="breakdown-label" id="bd-format-name">Формат</span>
@@ -375,31 +507,73 @@
         </div>
     </div>
 
-    <!-- МОДАЛКА ПРОСМОТРА ИЗОБРАЖЕНИЙ -->
-    <div id="image-modal" class="image-modal">
-        <div class="close-btn">&times;</div>
-        <img class="modal-content" id="modal-img">
+    <!-- ГАЛЕРЕЯ: портфолио и свои референсы, листается свайпом -->
+    <div id="image-modal" class="image-modal" role="dialog" aria-modal="true">
+        <span class="gallery-label" id="gallery-label"></span>
+        <button type="button" class="close-btn" aria-label="✕">&times;</button>
+        <button type="button" class="gallery-nav prev" data-i18n-aria="web_prev" aria-label="Назад"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+        <img class="modal-content" id="modal-img" alt="">
+        <button type="button" class="gallery-nav next" data-i18n-aria="web_next" aria-label="Далее"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+        <div class="gallery-counter" id="gallery-counter"></div>
     </div>
 
     <!-- МОДАЛКА ДЛЯ ИНФОРМАЦИИ -->
-    <div id="info-modal" class="custom-modal">
+    <div id="info-modal" class="custom-modal" role="dialog" aria-modal="true" aria-labelledby="info-modal-title">
         <div class="custom-modal-content">
             <div class="modal-icon-wrapper">
-                <i class="fa-solid fa-bolt"></i>
+                <i class="fa-solid fa-bolt" aria-hidden="true"></i>
             </div>
             <h3 id="info-modal-title">О срочных заказах</h3>
             <div id="info-modal-text"></div>
-            <button class="custom-modal-btn" id="info-modal-close">Понятно</button>
+            <button class="custom-modal-btn" id="info-modal-close" data-i18n="web_got_it">Понятно</button>
         </div>
+    </div>
+
+    <!-- ЧЕРНОВИК ВОССТАНОВЛЕН -->
+    <div class="toast" id="draft-toast" role="status">
+        <span data-i18n="web_draft_restored">Черновик восстановлен</span>
+        <button type="button" id="draft-clear" data-i18n="web_draft_clear">Очистить</button>
+    </div>
+
+    <!-- ОШИБКА ЗАГРУЗКИ -->
+    <div class="screen" id="error-screen" role="alert">
+        <div class="screen-icon"><i class="fa-solid fa-wifi" aria-hidden="true"></i></div>
+        <h2 data-i18n="web_load_error_title">Не удалось загрузить форму</h2>
+        <p data-i18n="web_load_error_text">Проверьте интернет и попробуйте ещё раз.</p>
+        <button type="button" class="screen-btn" id="retry-btn" data-i18n="web_retry">Повторить</button>
+    </div>
+
+    <!-- ЗАЯВКА ОТПРАВЛЕНА -->
+    <div class="screen" id="success-screen" role="status">
+        <div class="screen-icon"><i class="fa-solid fa-check" aria-hidden="true"></i></div>
+        <h2 data-i18n="web_success_title">Заявка отправлена!</h2>
+        <div class="order-badge" id="success-order"></div>
+        <ol class="steps">
+            <li><span class="num">1</span><span data-i18n="web_success_step1">Художница посмотрит заявку и ответит в чате с ботом</span></li>
+            <li><span class="num">2</span><span data-i18n="web_success_step2">Если всё подходит — бот пришлёт способы оплаты</span></li>
+            <li><span class="num">3</span><span data-i18n="web_success_step3">Есть вопросы? Напишите боту — сообщение уйдёт художнице</span></li>
+        </ol>
+        <button type="button" class="screen-btn" id="success-close" data-i18n="web_close">Закрыть</button>
     </div>
 
     <script>
         const tg = window.Telegram.WebApp;
         tg.expand();
-        
-        let uploadedImageBlob = null;
+        const supports = (v) => typeof tg.isVersionAtLeast === 'function' && tg.isVersionAtLeast(v);
+        // Полноэкранный режим — только на телефонах: на компьютере окно Mini App и так отдельное
+        if (supports('8.0') && ['ios', 'android'].includes(tg.platform)) {
+            try { tg.requestFullscreen(); } catch (e) { console.warn('Fullscreen недоступен:', e); }
+        }
+        // Чтобы прокрутка длинной формы не сворачивала приложение
+        if (supports('7.7')) tg.disableVerticalSwipes();
+
+        const MAX_REFERENCES = 3;
+        const MAX_DESC = 2000;
+        let refs = [];               // [{ id, url, blob: Promise<Blob> }]
         let langDict = {};
         let currentLangCode = 'ru';
+        let screenState = 'loading'; // loading | form | sending | success | error
+        let pricesLoaded = false;
 
         let selections = {
             format: { value: 'Full body', price: 250 },
@@ -407,38 +581,76 @@
             characters: { value: '1', mult: 1.0 },
             background: { value: 'None', price: 0 }
         };
+        const DEFAULTS = { format: 'Full body', color: 'Sketch', characters: '1', background: 'None' };
 
-        // Прайс приходит с сервера (/api/prices). Здесь — запасные значения на случай, если запрос не удался.
+        // Прайс приходит с сервера (/api/prices). Без него форму не показываем: цена в форме должна совпадать с той, что посчитает сервер.
         let commissionsOpen = true; // из /api/prices: false — приём заказов закрыт
         let PRICES = { urgentMultiplier: 1.5, rates: { uahToUsdt: 41.5, starToUah: 0.90 } };
+        let QUEUE = null;
         const urgentPct = () => Math.round((PRICES.urgentMultiplier - 1) * 100);
-        // Подстановка {urgent} в тексты локали
-        const fillVars = (text) => String(text).replaceAll('{urgent}', urgentPct());
 
-        // Расставляет цены с сервера по карточкам (data-price / data-mult) и обновляет выбранные значения
-        async function loadPrices() {
-            try {
-                const res = await fetch('/api/prices');
-                if (!res.ok) throw new Error('HTTP ' + res.status);
-                PRICES = await res.json();
-                commissionsOpen = PRICES.commissionsOpen !== false;
-                document.getElementById('closed-banner').style.display = commissionsOpen ? 'none' : 'block';
-                const sections = { format: 'formats', color: 'colors', characters: 'characters', background: 'backgrounds' };
-                for (const [category, key] of Object.entries(sections)) {
-                    document.querySelectorAll(`.card-group[data-category="${category}"] .card-option`).forEach(card => {
-                        const value = PRICES[key][card.getAttribute('data-value')];
-                        if (value === undefined) return;
-                        card.setAttribute(category === 'characters' ? 'data-mult' : 'data-price', value);
-                        if (card.classList.contains('active')) {
-                            if (category === 'characters') selections[category].mult = Number(value);
-                            else selections[category].price = Number(value);
-                        }
-                    });
-                }
-            } catch (e) {
-                console.error('Не удалось загрузить прайс, используются значения из разметки:', e);
-            }
+        // Текст из локали с подстановкой {name}; {urgent} — всегда процент срочности
+        function t(key, vars = {}, fallback = '') {
+            const text = langDict[key] || fallback;
+            return String(text).replace(/\{(\w+)\}/g, (m, name) => (name === 'urgent' ? urgentPct() : (name in vars ? vars[name] : m)));
         }
+
+        async function loadPrices() {
+            const res = await fetch('/api/prices');
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            PRICES = await res.json();
+            QUEUE = PRICES.queue || null;
+            commissionsOpen = PRICES.commissionsOpen !== false;
+            document.getElementById('closed-banner').style.display = commissionsOpen ? 'none' : 'block';
+            // Расставляет цены по карточкам (data-price / data-mult) и обновляет выбранные значения
+            const sections = { format: 'formats', color: 'colors', characters: 'characters', background: 'backgrounds' };
+            for (const [category, key] of Object.entries(sections)) {
+                document.querySelectorAll(`.card-group[data-category="${category}"] .card-option`).forEach(card => {
+                    const value = PRICES[key][card.getAttribute('data-value')];
+                    if (value === undefined) return;
+                    card.setAttribute(category === 'characters' ? 'data-mult' : 'data-price', value);
+                    if (card.classList.contains('active')) {
+                        if (category === 'characters') selections[category].mult = Number(value);
+                        else selections[category].price = Number(value);
+                    }
+                });
+            }
+            pricesLoaded = true;
+            document.getElementById('price-container').classList.remove('is-loading');
+        }
+
+        // Загрузка формы: прайс обязателен (иначе экран ошибки с «Повторить»), перевод — нет (останется русский из разметки)
+        async function init() {
+            showScreen('loading');
+            const langReady = loadLanguage();
+            try {
+                await loadPrices();
+            } catch (e) {
+                console.error('Не удалось загрузить прайс:', e);
+                await langReady;
+                return showScreen('error');
+            }
+            await langReady;
+            applyTranslations(); // проценты срочности зависят от прайса
+            await restoreDraft();
+            showScreen('form');
+        }
+
+        function showScreen(state) {
+            screenState = state;
+            document.getElementById('error-screen').classList.toggle('show', state === 'error');
+            document.getElementById('success-screen').classList.toggle('show', state === 'success');
+            if (state === 'error' || state === 'loading') tg.MainButton.hide();
+            // На экране успеха своя кнопка «Закрыть» — нижнюю кнопку Telegram прячем, чтобы не было двух
+            if (state === 'success') tg.MainButton.hide();
+            if (state === 'form') { calculatePrice(); updateClosingConfirmation(); }
+            updateQueue();
+        }
+
+        document.getElementById('retry-btn').addEventListener('click', () => {
+            tg.HapticFeedback.impactOccurred('light');
+            init();
+        });
 
         function applyTheme() {
             if (tg.colorScheme === 'dark') {
@@ -450,10 +662,9 @@
                 tg.setHeaderColor('#F7F7F9');
                 tg.setBackgroundColor('#F7F7F9');
             }
-            calculatePrice(); 
+            calculatePrice();
         }
-        
-        applyTheme();
+
         tg.onEvent('themeChanged', applyTheme);
 
         // Языки: ru, uk, en. Логика как у detectLang в i18n.js (бот).
@@ -468,6 +679,31 @@
             return SUPPORTED_LANGS[(SUPPORTED_LANGS.indexOf(code) + 1) % SUPPORTED_LANGS.length];
         }
 
+        // Тексты на странице: data-i18n (HTML из локали), data-i18n-ph (placeholder), data-i18n-aria (aria-label), data-chip (кнопки-подсказки)
+        function applyTranslations() {
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                if (!el.hasAttribute('data-default-text')) el.setAttribute('data-default-text', el.innerHTML);
+                const key = el.getAttribute('data-i18n');
+                el.innerHTML = langDict[key] ? t(key) : el.getAttribute('data-default-text');
+            });
+            document.querySelectorAll('[data-i18n-ph]').forEach(el => {
+                if (!el.hasAttribute('data-default-ph')) el.setAttribute('data-default-ph', el.placeholder);
+                const key = el.getAttribute('data-i18n-ph');
+                el.placeholder = langDict[key] || el.getAttribute('data-default-ph');
+            });
+            document.querySelectorAll('[data-i18n-aria]').forEach(el => {
+                if (!el.hasAttribute('data-default-aria')) el.setAttribute('data-default-aria', el.getAttribute('aria-label') || '');
+                const key = el.getAttribute('data-i18n-aria');
+                el.setAttribute('aria-label', langDict[key] || el.getAttribute('data-default-aria'));
+            });
+            document.querySelectorAll('[data-chip]').forEach(el => {
+                if (!el.hasAttribute('data-default-text')) el.setAttribute('data-default-text', el.textContent);
+                el.textContent = langDict[el.getAttribute('data-chip')] || el.getAttribute('data-default-text');
+            });
+            updateChips();
+            updateQueue();
+        }
+
         async function loadLanguage(langOverride) {
             const urlParams = new URLSearchParams(window.location.search);
             const urlLang = urlParams.get('lang');
@@ -475,150 +711,183 @@
             const code = langOverride || urlLang || tg.initDataUnsafe?.user?.language_code || 'ru';
             currentLangCode = pickLang(code);
             document.documentElement.lang = currentLangCode;
-            
+
             const langBtn = document.getElementById('current-lang');
             if (langBtn) langBtn.innerText = LANG_LABELS[currentLangCode];
-            
+
             try {
                 const res = await fetch(`/api/locales/${currentLangCode}`);
                 langDict = await res.json();
-                
-                document.querySelectorAll('[data-i18n]').forEach(el => {
-                    if (!el.hasAttribute('data-default-text')) {
-                        el.setAttribute('data-default-text', el.innerHTML); 
-                    }
-                    if (langDict[el.getAttribute('data-i18n')]) {
-                        el.innerHTML = fillVars(langDict[el.getAttribute('data-i18n')]);
-                    } else {
-                        el.innerHTML = el.getAttribute('data-default-text');
-                    }
-                });
-
-                document.querySelectorAll('[data-i18n-ph]').forEach(el => {
-                    if (!el.hasAttribute('data-default-ph')) {
-                        el.setAttribute('data-default-ph', el.placeholder);
-                    }
-                    if (langDict[el.getAttribute('data-i18n-ph')]) {
-                        el.placeholder = langDict[el.getAttribute('data-i18n-ph')];
-                    } else {
-                        el.placeholder = el.getAttribute('data-default-ph');
-                    }
-                });
-            } catch (e) { 
-                console.error("Ошибка загрузки перевода:", e); 
+            } catch (e) {
+                console.error("Ошибка загрузки перевода:", e);
             }
-            
+            applyTranslations();
             document.body.classList.remove('loading');
-            calculatePrice(); 
+            calculatePrice();
         }
 
         // Анимация и логика переключения языка
         function toggleLang() {
             tg.HapticFeedback.impactOccurred('light');
             const newLang = nextLang(currentLangCode);
-            
+
             const fab = document.getElementById('lang-fab');
             fab.classList.add('expanded');
-            
+
             loadLanguage(newLang);
-            
+
             setTimeout(() => {
                 fab.classList.remove('expanded');
             }, 1500);
         }
 
-        document.querySelectorAll('.card-option').forEach(card => {
-            card.addEventListener('click', function() {
+        // ---------- Очередь ----------
+        function updateQueue() {
+            const card = document.getElementById('queue-card');
+            if (!pricesLoaded || !QUEUE || !commissionsOpen) {
+                card.style.display = pricesLoaded ? 'none' : '';
+                return;
+            }
+            card.style.display = '';
+            card.classList.remove('skeleton');
+            const full = QUEUE.freeSlots <= 0;
+            const urgent = document.getElementById('urgent').checked;
+            card.classList.toggle('full', full && !urgent);
+            document.getElementById('queue-text').textContent = full
+                ? t('web_queue_full', {}, 'Сейчас все места заняты')
+                : t('web_queue_free', { free: QUEUE.freeSlots, max: QUEUE.maxSlots }, `Свободно мест: ${QUEUE.freeSlots} из ${QUEUE.maxSlots}`);
+            document.getElementById('queue-sub').textContent = full
+                ? (urgent ? t('web_queue_urgent', {}, 'Срочный заказ пройдёт вне очереди') : t('web_queue_waitlist', {}, 'Заявка попадёт в лист ожидания'))
+                : t('web_queue_days', { days: QUEUE.workDays }, `Готовность ≈ ${QUEUE.workDays} дн. после оплаты`);
+        }
+
+        // ---------- Выбор опций (кнопки-радио, работают и с клавиатуры) ----------
+        function selectCard(card, { silent = false } = {}) {
+            const group = card.closest('.card-group');
+            const category = group.getAttribute('data-category');
+            group.querySelectorAll('.card-option').forEach(c => {
+                c.classList.toggle('active', c === card);
+                c.setAttribute('aria-checked', c === card ? 'true' : 'false');
+                c.tabIndex = c === card ? 0 : -1;
+            });
+            selections[category].value = card.getAttribute('data-value');
+            if (card.hasAttribute('data-price')) selections[category].price = parseInt(card.getAttribute('data-price'));
+            if (card.hasAttribute('data-mult')) selections[category].mult = parseFloat(card.getAttribute('data-mult'));
+            if (!silent) {
                 tg.HapticFeedback.impactOccurred('light');
+                saveDraft();
+            }
+            calculatePrice();
+        }
 
-                const group = this.closest('.card-group');
-                const category = group.getAttribute('data-category');
-
-                group.querySelectorAll('.card-option').forEach(c => c.classList.remove('active'));
-                this.classList.add('active');
-
-                selections[category].value = this.getAttribute('data-value');
-                if (this.hasAttribute('data-price')) selections[category].price = parseInt(this.getAttribute('data-price'));
-                if (this.hasAttribute('data-mult')) selections[category].mult = parseFloat(this.getAttribute('data-mult'));
-
-                calculatePrice();
+        document.querySelectorAll('.card-option').forEach(card => {
+            card.setAttribute('role', 'radio');
+            card.setAttribute('aria-checked', card.classList.contains('active') ? 'true' : 'false');
+            card.tabIndex = card.classList.contains('active') ? 0 : -1;
+            card.addEventListener('click', () => selectCard(card));
+            card.addEventListener('keydown', (e) => {
+                const cards = [...card.closest('.card-group').querySelectorAll('.card-option')];
+                const i = cards.indexOf(card);
+                let target = null;
+                if (e.key === ' ' || e.key === 'Enter') target = card;
+                if (e.key === 'ArrowRight' || e.key === 'ArrowDown') target = cards[(i + 1) % cards.length];
+                if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') target = cards[(i - 1 + cards.length) % cards.length];
+                if (!target) return;
+                e.preventDefault();
+                selectCard(target);
+                target.focus();
             });
         });
 
         document.getElementById('urgent').addEventListener('change', () => {
             tg.HapticFeedback.impactOccurred('medium');
+            saveDraft();
             calculatePrice();
+            updateQueue();
         });
 
         const infoModal = document.getElementById('info-modal');
         const infoModalTitle = document.getElementById('info-modal-title');
         const infoModalText = document.getElementById('info-modal-text');
-        
+
         document.getElementById('urgent-info-btn').addEventListener('click', (e) => {
             e.preventDefault();
             tg.HapticFeedback.impactOccurred('light');
-            
+
             infoModalTitle.innerText = langDict['urgent_info_title'] || 'О срочных заказах';
-            
-            const rawText = fillVars(langDict['urgent_info_text'] || 'Срочный заказ позволяет обойти очередь!\n• Стоимость выше на {urgent}%.\n• Работа вне очереди.\n• Идеально к дедлайну.');
+
+            const rawText = t('urgent_info_text', {}, 'Срочный заказ позволяет обойти очередь!\n• Стоимость выше на {urgent}%.\n• Работа вне очереди.\n• Идеально к дедлайну.');
             const lines = rawText.split('\n');
             let htmlStr = '';
-            
+
             lines.forEach(line => {
                 let txt = line.trim();
                 if(!txt) return;
                 if (txt.startsWith('•')) {
-                    htmlStr += `<div class="modal-feature-item"><i class="fa-solid fa-circle-check"></i><span>${txt.substring(1).trim()}</span></div>`;
+                    htmlStr += `<div class="modal-feature-item"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>${txt.substring(1).trim()}</span></div>`;
                 } else {
                     htmlStr += `<div class="modal-simple-text">${txt}</div>`;
                 }
             });
-            
+
             infoModalText.innerHTML = htmlStr;
+            openOverlay(infoModal, () => infoModal.classList.remove('show'));
             infoModal.classList.add('show');
+            document.getElementById('info-modal-close').focus();
         });
 
         document.getElementById('info-modal-close').addEventListener('click', () => {
             tg.HapticFeedback.impactOccurred('light');
-            infoModal.classList.remove('show');
+            closeOverlay();
         });
-        
+
         infoModal.addEventListener('click', (e) => {
-            if (e.target === infoModal) {
-                infoModal.classList.remove('show');
-            }
+            if (e.target === infoModal) closeOverlay();
         });
+
+        // Открытое окно (модалка/галерея) закрывается системной кнопкой «Назад» Telegram и клавишей Esc
+        let overlayClose = null;
+        function openOverlay(el, close) {
+            overlayClose = close;
+            tg.BackButton.show();
+        }
+        function closeOverlay() {
+            if (!overlayClose) return;
+            const close = overlayClose;
+            overlayClose = null;
+            tg.BackButton.hide();
+            close();
+        }
+        tg.BackButton.onClick(closeOverlay);
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeOverlay(); });
 
         function calculatePrice() {
             const isUrgent = document.getElementById('urgent').checked;
-            
+
             const formatPrice = selections.format.price;
             const colorPrice = selections.color.price;
             const baseCharPrice = formatPrice + colorPrice;
             const charMult = selections.characters.mult;
             const bgPrice = selections.background.price;
-            
+
             const totalBase = Math.round(baseCharPrice * charMult) + bgPrice;
             const finalUah = isUrgent ? Math.round(totalBase * PRICES.urgentMultiplier) : totalBase;
-            
+
             const charsAddedPrice = Math.round(baseCharPrice * charMult) - baseCharPrice;
             const urgentAddedPrice = finalUah - totalBase;
 
-            const activeFormatText = document.querySelector('.card-group[data-category="format"] .card-option.active span').innerText;
-            const activeColorText = document.querySelector('.card-group[data-category="color"] .card-option.active span').innerText;
-            const activeCharsText = document.querySelector('.card-group[data-category="characters"] .card-option.active span').innerText;
-            const activeBgText = document.querySelector('.card-group[data-category="background"] .card-option.active span').innerText;
+            const activeText = (category) => document.querySelector(`.card-group[data-category="${category}"] .card-option.active span`).innerText;
 
-            document.getElementById('bd-format-name').innerText = activeFormatText;
+            document.getElementById('bd-format-name').innerText = activeText('format');
             document.getElementById('bd-format-price').innerText = formatPrice + ' ₴';
 
-            document.getElementById('bd-color-name').innerText = activeColorText;
+            document.getElementById('bd-color-name').innerText = activeText('color');
             document.getElementById('bd-color-price').innerText = colorPrice > 0 ? '+' + colorPrice + ' ₴' : '0 ₴';
 
-            document.getElementById('bd-chars-name').innerText = activeCharsText;
+            document.getElementById('bd-chars-name').innerText = activeText('characters');
             document.getElementById('bd-chars-price').innerText = charsAddedPrice > 0 ? '+' + charsAddedPrice + ' ₴' : '0 ₴';
 
-            document.getElementById('bd-bg-name').innerText = activeBgText;
+            document.getElementById('bd-bg-name').innerText = activeText('background');
             document.getElementById('bd-bg-price').innerText = bgPrice > 0 ? '+' + bgPrice + ' ₴' : '0 ₴';
 
             document.getElementById('row-urgent').style.display = isUrgent ? 'flex' : 'none';
@@ -626,86 +895,314 @@
 
             const finalUsdt = (finalUah / PRICES.rates.uahToUsdt).toFixed(2);
             const finalStars = Math.ceil(finalUah / PRICES.rates.starToUah);
-            
+
             document.getElementById('price-uah').innerText = finalUah;
             document.getElementById('price-usdt').innerText = finalUsdt;
             document.getElementById('price-stars').innerText = finalStars;
-            
+
             document.getElementById('price-container').classList.toggle('urgent', isUrgent);
 
+            // Кнопку Telegram трогаем только на экране формы: при отправке и на экране успеха у неё свои тексты
             const isDark = document.body.classList.contains('dark-theme');
-            if (commissionsOpen) {
-                const btnText = langDict['web_submit'] || 'Отправить заявку';
-                tg.MainButton.setText(`${btnText} • ${finalUah} UAH`);
-            } else {
-                tg.MainButton.setText(langDict['web_notify_btn'] || '🔔 Уведомить меня');
-            }
             tg.MainButton.color = isDark ? '#FFFFFF' : '#000000';
             tg.MainButton.textColor = isDark ? '#000000' : '#FFFFFF';
-            
-            if (!tg.MainButton.isVisible) {
-                tg.MainButton.show();
+            if (screenState !== 'form') return;
+            if (commissionsOpen) {
+                tg.MainButton.setText(`${t('web_submit', {}, 'Отправить заявку')} • ${finalUah} UAH`);
+            } else {
+                tg.MainButton.setText(t('web_notify_btn', {}, '🔔 Уведомить меня'));
             }
+            if (!tg.MainButton.isVisible) tg.MainButton.show();
         }
 
-        tg.MainButton.onClick(() => (commissionsOpen ? submitOrder() : subscribeToOpening()));
-        // Сначала прайс (от него зависят тексты с процентом срочности), потом язык
-        loadPrices().then(() => loadLanguage());
-
-        const modal = document.getElementById('image-modal');
-        const modalImg = document.getElementById('modal-img');
-
-        document.getElementById('preview').addEventListener('click', function() {
-            if (this.src) { modalImg.src = this.src; modal.classList.add('show'); tg.HapticFeedback.impactOccurred('light'); }
+        tg.MainButton.onClick(() => {
+            if (screenState !== 'form') return;
+            return commissionsOpen ? submitOrder() : subscribeToOpening();
         });
+        document.getElementById('success-close').addEventListener('click', () => tg.close());
 
-        document.querySelectorAll('.portfolio-item img').forEach(img => {
-            img.addEventListener('click', function() {
-                modalImg.src = this.src; modal.classList.add('show'); tg.HapticFeedback.impactOccurred('light');
-            });
-        });
-
-        modal.addEventListener('click', function(e) { 
-            if (e.target === modal) modal.classList.remove('show'); 
-        });
-        document.querySelector('.image-modal .close-btn').addEventListener('click', function() {
-            modal.classList.remove('show');
-        });
-
-        document.getElementById('image').addEventListener('change', function(event) {
+        // ---------- ТЗ: подсказки и счётчик ----------
+        const descEl = document.getElementById('description');
+        function chipPrefix(chip) { return chip.textContent.trim() + ': '; }
+        function updateChips() {
+            document.querySelectorAll('.chip').forEach(chip => chip.classList.toggle('used', descEl.value.includes(chipPrefix(chip))));
+        }
+        function updateCounter() {
+            const len = descEl.value.length;
+            const counter = document.getElementById('desc-counter');
+            counter.textContent = `${len} / ${MAX_DESC}`;
+            counter.classList.toggle('near', len > MAX_DESC * 0.9);
+        }
+        document.querySelectorAll('.chip').forEach(chip => chip.addEventListener('click', () => {
             tg.HapticFeedback.impactOccurred('light');
-            const file = event.target.files[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = function(e) {
+            const prefix = chipPrefix(chip);
+            if (!descEl.value.includes(prefix)) {
+                const sep = descEl.value && !descEl.value.endsWith('\n') ? '\n' : '';
+                descEl.value = (descEl.value + sep + prefix).slice(0, MAX_DESC);
+            }
+            descEl.focus();
+            const pos = descEl.value.indexOf(prefix) + prefix.length;
+            const lineEnd = descEl.value.indexOf('\n', pos);
+            descEl.setSelectionRange(lineEnd === -1 ? descEl.value.length : lineEnd, lineEnd === -1 ? descEl.value.length : lineEnd);
+            onDescChange();
+        }));
+        function onDescChange() {
+            updateCounter();
+            updateChips();
+            saveDraft();
+            updateClosingConfirmation();
+        }
+        descEl.addEventListener('input', onDescChange);
+
+        // ---------- Черновик: Telegram CloudStorage (общий для всех устройств), запасной — localStorage ----------
+        const DRAFT_KEY = 'order_draft_v1';
+        const DRAFT_TTL = 30 * 24 * 3600e3;
+        const cloud = supports('6.9') && tg.CloudStorage ? tg.CloudStorage : null;
+        function withTimeout(promise, ms) { return Promise.race([promise, new Promise(r => setTimeout(() => r(null), ms))]); }
+        function cloudGet(key) {
+            if (!cloud) return Promise.resolve(null);
+            return withTimeout(new Promise(resolve => {
+                try { cloud.getItem(key, (err, value) => resolve(err ? null : value || null)); } catch { resolve(null); }
+            }), 800);
+        }
+        let draftTimer = null;
+        function saveDraft() {
+            if (screenState !== 'form') return;
+            clearTimeout(draftTimer);
+            draftTimer = setTimeout(() => {
+                const draft = {
+                    format: selections.format.value, color: selections.color.value,
+                    characters: selections.characters.value, background: selections.background.value,
+                    urgent: document.getElementById('urgent').checked,
+                    description: descEl.value, savedAt: Date.now()
+                };
+                const value = JSON.stringify(draft);
+                try { localStorage.setItem(DRAFT_KEY, value); } catch { /* приватный режим */ }
+                if (cloud) try { cloud.setItem(DRAFT_KEY, value, () => {}); } catch { /* старый клиент */ }
+            }, 400);
+        }
+        function clearDraft() {
+            clearTimeout(draftTimer);
+            try { localStorage.removeItem(DRAFT_KEY); } catch { /* ничего */ }
+            if (cloud) try { cloud.removeItem(DRAFT_KEY, () => {}); } catch { /* ничего */ }
+        }
+        async function restoreDraft() {
+            let raw = await cloudGet(DRAFT_KEY);
+            if (!raw) { try { raw = localStorage.getItem(DRAFT_KEY); } catch { raw = null; } }
+            let draft;
+            try { draft = JSON.parse(raw); } catch { return; }
+            if (!draft || typeof draft !== 'object' || Date.now() - (draft.savedAt || 0) > DRAFT_TTL) return;
+
+            let changed = false;
+            for (const category of Object.keys(DEFAULTS)) {
+                const value = draft[category];
+                if (typeof value !== 'string' || value === DEFAULTS[category]) continue;
+                const card = [...document.querySelectorAll(`.card-group[data-category="${category}"] .card-option`)].find(c => c.getAttribute('data-value') === value);
+                if (card) { selectCard(card, { silent: true }); changed = true; }
+            }
+            if (draft.urgent === true) { document.getElementById('urgent').checked = true; changed = true; }
+            if (typeof draft.description === 'string' && draft.description.trim()) {
+                descEl.value = draft.description.slice(0, MAX_DESC);
+                changed = true;
+            }
+            updateCounter();
+            updateChips();
+            updateClosingConfirmation();
+            if (changed) showToast();
+        }
+        let toastTimer = null;
+        function showToast() {
+            const toast = document.getElementById('draft-toast');
+            toast.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.remove('show'), 5000);
+        }
+        document.getElementById('draft-clear').addEventListener('click', () => {
+            tg.HapticFeedback.impactOccurred('light');
+            clearDraft();
+            for (const [category, value] of Object.entries(DEFAULTS)) {
+                const card = document.querySelector(`.card-group[data-category="${category}"] .card-option[data-value="${value}"]`);
+                if (card) selectCard(card, { silent: true });
+            }
+            document.getElementById('urgent').checked = false;
+            descEl.value = '';
+            updateCounter();
+            updateChips();
+            updateQueue();
+            calculatePrice();
+            updateClosingConfirmation();
+            document.getElementById('draft-toast').classList.remove('show');
+        });
+
+        // Telegram спросит «Закрыть?», если клиент уже что-то написал или прикрепил
+        function updateClosingConfirmation() {
+            const dirty = screenState === 'form' && (descEl.value.trim().length > 0 || refs.length > 0);
+            if (dirty) tg.enableClosingConfirmation(); else tg.disableClosingConfirmation();
+        }
+
+        // ---------- Референсы ----------
+        // Картинка уменьшается до 1600px и пережимается в JPEG прямо на телефоне — заявка уходит быстрее.
+        // Пока сжатие идёт, blob — это промис: при отправке его дожидаемся (раньше картинка могла не успеть).
+        function compressImage(file) {
+            return new Promise((resolve, reject) => {
+                const url = URL.createObjectURL(file);
                 const img = new Image();
-                img.onload = function() {
+                img.onload = () => {
+                    const MAX = 1600;
+                    let w = img.naturalWidth, h = img.naturalHeight;
+                    const k = Math.min(1, MAX / Math.max(w, h));
+                    w = Math.round(w * k); h = Math.round(h * k);
                     const canvas = document.createElement('canvas');
-                    const MAX = 1000;
-                    let w = img.width, h = img.height;
-                    if (w > h) { if (w > MAX) { h = Math.round(h * MAX / w); w = MAX; } } 
-                    else { if (h > MAX) { w = Math.round(w * MAX / h); h = MAX; } }
                     canvas.width = w; canvas.height = h;
                     const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#FFFFFF'; // прозрачный PNG не станет чёрным
+                    ctx.fillRect(0, 0, w, h);
                     ctx.drawImage(img, 0, 0, w, h);
-                    
-                    canvas.toBlob((blob) => { uploadedImageBlob = blob; }, 'image/jpeg', 0.8);
-
-                    document.getElementById('preview').src = canvas.toDataURL('image/jpeg', 0.8);
-                    document.getElementById('preview').style.display = 'block';
-                    
-                    document.querySelector('.upload-icon').style.display = 'none';
-                    document.getElementById('upload-text').innerText = langDict['web_upload_ok'] || '✅ Фото загружено';
+                    URL.revokeObjectURL(url);
+                    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('toBlob'))), 'image/jpeg', 0.85);
                 };
-                img.src = e.target.result;
-            };
-            reader.readAsDataURL(file);
+                img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')); };
+                img.src = url;
+            });
+        }
+
+        let refSeq = 0;
+        function renderRefs() {
+            const grid = document.getElementById('ref-grid');
+            const add = document.getElementById('ref-add');
+            grid.querySelectorAll('.ref-thumb').forEach(el => el.remove());
+            refs.forEach((ref, i) => {
+                const thumb = document.createElement('div');
+                thumb.className = 'ref-thumb' + (ref.ready ? '' : ' processing');
+                const img = document.createElement('img');
+                img.src = ref.url;
+                img.alt = `${i + 1}`;
+                img.addEventListener('click', () => openGallery(refs.map(r => ({ src: r.url, label: '' })), i));
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'ref-remove';
+                remove.setAttribute('aria-label', t('web_remove_photo', {}, 'Удалить картинку'));
+                remove.textContent = '×';
+                remove.addEventListener('click', () => removeRef(ref.id));
+                thumb.append(img, remove);
+                grid.insertBefore(thumb, add);
+            });
+            add.style.display = refs.length >= MAX_REFERENCES ? 'none' : '';
+        }
+
+        function removeRef(id) {
+            tg.HapticFeedback.impactOccurred('light');
+            const ref = refs.find(r => r.id === id);
+            if (ref) URL.revokeObjectURL(ref.url);
+            refs = refs.filter(r => r.id !== id);
+            renderRefs();
+            updateClosingConfirmation();
+        }
+
+        document.getElementById('image').addEventListener('change', function () {
+            tg.HapticFeedback.impactOccurred('light');
+            const files = [...this.files];
+            this.value = ''; // чтобы можно было снова выбрать тот же файл
+            const room = MAX_REFERENCES - refs.length;
+            if (files.length > room) tg.showAlert(t('web_upload_limit', { max: MAX_REFERENCES }, `Можно прикрепить не больше ${MAX_REFERENCES} картинок`));
+            for (const file of files.slice(0, room)) {
+                const ref = { id: ++refSeq, url: URL.createObjectURL(file), ready: false };
+                ref.blob = compressImage(file).then(blob => {
+                    ref.ready = true;
+                    URL.revokeObjectURL(ref.url);
+                    ref.url = URL.createObjectURL(blob);
+                    renderRefs();
+                    return blob;
+                }).catch(() => {
+                    tg.showAlert(t('web_photo_error', {}, 'Не удалось прочитать картинку'));
+                    removeRef(ref.id);
+                    return null;
+                });
+                refs.push(ref);
+            }
+            renderRefs();
+            updateClosingConfirmation();
         });
 
+        // ---------- Галерея ----------
+        const modal = document.getElementById('image-modal');
+        const modalImg = document.getElementById('modal-img');
+        let gallery = { items: [], index: 0 };
+
+        function showGalleryItem(index, dir = 0) {
+            const n = gallery.items.length;
+            gallery.index = (index + n) % n;
+            const item = gallery.items[gallery.index];
+            if (dir) {
+                modalImg.style.opacity = '0';
+                modalImg.style.transform = `translateX(${dir * -30}px)`;
+                setTimeout(() => {
+                    modalImg.src = item.src;
+                    modalImg.style.transition = 'none';
+                    modalImg.style.transform = `translateX(${dir * 30}px)`;
+                    requestAnimationFrame(() => {
+                        modalImg.style.transition = '';
+                        modalImg.style.opacity = '1';
+                        modalImg.style.transform = 'translateX(0)';
+                    });
+                }, 150);
+            } else {
+                modalImg.src = item.src;
+            }
+            modalImg.alt = item.label || '';
+            document.getElementById('gallery-label').textContent = item.label || '';
+            document.getElementById('gallery-counter').textContent = `${gallery.index + 1} / ${n}`;
+        }
+        function openGallery(items, index) {
+            tg.HapticFeedback.impactOccurred('light');
+            gallery = { items, index };
+            modal.classList.toggle('single', items.length < 2);
+            showGalleryItem(index);
+            modal.classList.add('show');
+            openOverlay(modal, () => modal.classList.remove('show'));
+            modal.querySelector('.close-btn').focus();
+        }
+        function stepGallery(dir) {
+            if (gallery.items.length < 2) return;
+            tg.HapticFeedback.selectionChanged();
+            showGalleryItem(gallery.index + dir, dir);
+        }
+
+        const portfolioImgs = [...document.querySelectorAll('.portfolio-item img')];
+        const portfolioItems = () => portfolioImgs.map(img => ({ src: img.src, label: img.nextElementSibling.textContent }));
+        portfolioImgs.forEach((img, i) => {
+            img.addEventListener('click', () => openGallery(portfolioItems(), i));
+            img.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openGallery(portfolioItems(), i); } });
+        });
+
+        modal.addEventListener('click', (e) => { if (e.target === modal) closeOverlay(); });
+        modal.querySelector('.close-btn').addEventListener('click', closeOverlay);
+        modal.querySelector('.gallery-nav.prev').addEventListener('click', () => stepGallery(-1));
+        modal.querySelector('.gallery-nav.next').addEventListener('click', () => stepGallery(1));
+        document.addEventListener('keydown', (e) => {
+            if (!modal.classList.contains('show')) return;
+            if (e.key === 'ArrowLeft') stepGallery(-1);
+            if (e.key === 'ArrowRight') stepGallery(1);
+        });
+        // Свайп влево/вправо
+        let touchStart = null;
+        modal.addEventListener('touchstart', (e) => { touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
+        modal.addEventListener('touchend', (e) => {
+            if (!touchStart) return;
+            const dx = e.changedTouches[0].clientX - touchStart.x;
+            const dy = e.changedTouches[0].clientY - touchStart.y;
+            touchStart = null;
+            if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) stepGallery(dx < 0 ? 1 : -1);
+        });
+
+        // ---------- Отправка ----------
         // Приём заказов закрыт: вместо заявки — подписка на уведомление об открытии
         async function subscribeToOpening() {
             if (!tg.initData) return tg.showAlert("Пожалуйста, откройте форму внутри Telegram.");
-            tg.MainButton.showProgress();
+            if (screenState !== 'form') return;
+            screenState = 'sending';
+            tg.MainButton.showProgress(false);
+            tg.MainButton.disable();
             try {
                 const res = await fetch('/api/notify-open', {
                     method: 'POST',
@@ -714,54 +1211,69 @@
                 });
                 if (!res.ok) throw new Error(await res.text());
                 tg.HapticFeedback.notificationOccurred('success');
-                tg.showAlert(langDict['web_notify_ok'] || 'Готово!', () => tg.close());
+                tg.showAlert(t('web_notify_ok', {}, 'Готово!'), () => tg.close());
             } catch (error) {
                 tg.HapticFeedback.notificationOccurred('error');
-                tg.showAlert(langDict['web_error'] || "Системная ошибка");
+                tg.showAlert(t('web_error', {}, 'Системная ошибка'));
             } finally {
+                screenState = 'form';
                 tg.MainButton.hideProgress();
+                tg.MainButton.enable();
             }
         }
 
         async function submitOrder() {
-            tg.MainButton.showProgress();
-
-            const formData = new FormData();
-            formData.append('format', selections.format.value);
-            formData.append('color', selections.color.value);
-            formData.append('characters', selections.characters.value);
-            formData.append('background', selections.background.value);
-            formData.append('description', document.getElementById('description').value);
-            formData.append('isUrgent', document.getElementById('urgent').checked);
-            
-            let initData = tg.initData;
-            if (!initData) {
-                tg.showAlert("Пожалуйста, откройте форму внутри Telegram.");
-                tg.MainButton.hideProgress();
-                return;
-            }
-            formData.append('initData', initData);
-
-            if (uploadedImageBlob) {
-                formData.append('image', uploadedImageBlob, 'reference.jpg');
-            }
+            if (!tg.initData) return tg.showAlert("Пожалуйста, откройте форму внутри Telegram.");
+            // Повторное нажатие, пока заявка уходит, игнорируем — иначе два одинаковых заказа
+            if (screenState !== 'form') return;
+            screenState = 'sending';
+            tg.MainButton.showProgress(false);
+            tg.MainButton.disable();
+            let sent = false;
 
             try {
+                const formData = new FormData();
+                formData.append('format', selections.format.value);
+                formData.append('color', selections.color.value);
+                formData.append('characters', selections.characters.value);
+                formData.append('background', selections.background.value);
+                formData.append('description', descEl.value);
+                formData.append('isUrgent', document.getElementById('urgent').checked);
+                formData.append('initData', tg.initData);
+                const blobs = (await Promise.all(refs.map(r => r.blob))).filter(Boolean);
+                blobs.forEach((blob, i) => formData.append('images', blob, `reference-${i + 1}.jpg`));
+
                 const res = await fetch('/api/order', { method: 'POST', body: formData });
                 if (res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    sent = true;
                     tg.HapticFeedback.notificationOccurred('success');
-                    tg.close();
+                    clearDraft();
+                    document.getElementById('success-order').textContent = data.orderId ? t('web_success_order', { id: data.orderId }, `Заказ #${data.orderId}`) : '';
+                    document.getElementById('success-order').style.display = data.orderId ? '' : 'none';
+                    tg.MainButton.hideProgress();
+                    showScreen('success');
+                    tg.disableClosingConfirmation();
                 } else {
                     tg.HapticFeedback.notificationOccurred('error');
                     tg.showAlert(await res.text());
                 }
-            } catch (error) { 
+            } catch (error) {
+                console.error(error);
                 tg.HapticFeedback.notificationOccurred('error');
-                tg.showAlert(langDict['web_error'] || "Системная ошибка"); 
-            } finally { 
-                tg.MainButton.hideProgress(); 
+                tg.showAlert(t('web_error', {}, 'Системная ошибка'));
+            } finally {
+                if (!sent) {
+                    screenState = 'form';
+                    tg.MainButton.hideProgress();
+                    tg.MainButton.enable();
+                    calculatePrice();
+                }
             }
         }
+
+        applyTheme();
+        init();
     </script>
 </body>
 </html>

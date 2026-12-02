@@ -13,7 +13,8 @@ const {
     calculateOrderPrice, isValidOrderOptions, getPublicPrices, getEditablePrices, normalizePriceUpdates, updatePriceConfig
 } = require('./priceService');
 const { getSettings, getSetting, normalizeSettings, updateSettings } = require('./settingsService');
-const { notifyWaitlistMovement, declineUnpaidOrdersOf, ACTIVE_STATUSES } = require('./queueService');
+const { notifyWaitlistMovement, declineUnpaidOrdersOf, countActiveOrders, ACTIVE_STATUSES } = require('./queueService');
+const { shortId } = require('./chatService');
 const { getUserT, escapeHtml, normalizeLang } = require('./i18n');
 const { isCommissionsOpen, subscribeToOpening, notifyOpenSubscribers } = require('./commissionsService');
 const { reportError } = require('./alertService');
@@ -37,6 +38,16 @@ const upload = multer({
 
 // Сколько живёт initData Mini App. Дольше — считаем перехваченным/устаревшим.
 const INIT_DATA_MAX_AGE_SEC = 24 * 60 * 60;
+const MAX_REFERENCES = 3;
+
+// Картинки формы заказа: поле images (до 3) и старое поле image (одна) — для старых версий формы.
+// Ошибки multer (размер, формат, лишние файлы) превращаем в понятный ответ 400 вместо 500.
+const uploadReferences = (req, res, next) => upload.fields([{ name: 'image', maxCount: 1 }, { name: 'images', maxCount: MAX_REFERENCES }])(req, res, (err) => {
+    if (!err) return next();
+    if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).send('Файл больше 10 МБ');
+    if (err.code === 'LIMIT_UNEXPECTED_FILE') return res.status(400).send(`Можно прикрепить не больше ${MAX_REFERENCES} картинок`);
+    return res.status(400).send(err.message);
+});
 const MAX_DESCRIPTION_LENGTH = 2000;
 const MAX_REVIEW_LENGTH = 1000;
 const MAX_TIP_STARS = 10000;
@@ -128,7 +139,12 @@ module.exports = function createServer(bot) {
     app.get('/api/prices', async (req, res) => {
         try {
             res.set('Cache-Control', 'no-cache');
-            res.json({ ...(await getPublicPrices()), commissionsOpen: await isCommissionsOpen() });
+            const [prices, commissionsOpen, maxSlots, workDays, active] = await Promise.all([
+                getPublicPrices(), isCommissionsOpen(), getSetting('max_slots'), getSetting('work_days'), countActiveOrders()
+            ]);
+            // Очередь для формы: сколько мест свободно и примерный срок после оплаты
+            const queue = { maxSlots, freeSlots: Math.max(maxSlots - active, 0), workDays, maxReferences: MAX_REFERENCES };
+            res.json({ ...prices, commissionsOpen, queue });
         } catch (error) {
             console.error('[API /api/prices] ОШИБКА:', error);
             res.status(500).json({ error: 'Внутренняя ошибка сервера' });
@@ -174,8 +190,8 @@ module.exports = function createServer(bot) {
         }
     });
 
-    // Уведомление админу о новом заказе. Возвращает file_id референса (если был), иначе null.
-    async function notifyAdminAboutOrder(order, imageBuffer, referenceUnchecked = false) {
+    // Уведомление админу о новом заказе. Возвращает file_id референсов (пустой массив, если их нет).
+    async function notifyAdminAboutOrder(order, imageBuffers, referenceUnchecked = false) {
         const urgentText = order.isUrgent ? `\n🚨 <b>СРОЧНЫЙ ЗАКАЗ (ВНЕ ОЧЕРЕДИ)</b> 🚨` : '';
         const uncheckedText = referenceUnchecked ? `\n⚠️ <i>Референс не проверен NSFW-фильтром (сервис недоступен) — открывай осторожно</i>` : '';
         const adminText =
@@ -195,10 +211,19 @@ module.exports = function createServer(bot) {
         ]);
         const extra = { parse_mode: 'HTML', ...keyboard };
 
-        if (!imageBuffer) {
+        if (!imageBuffers.length) {
             await bot.telegram.sendMessage(process.env.ADMIN_ID, adminText, extra);
-            return null;
+            return [];
         }
+        // Несколько картинок — альбомом. К альбому нельзя прикрепить кнопки, поэтому заявка идёт ответом на него.
+        if (imageBuffers.length > 1) {
+            const album = await bot.telegram.sendMediaGroup(process.env.ADMIN_ID, imageBuffers.map((buffer, i) => ({
+                type: 'photo', media: { source: buffer }, ...(i === 0 ? { caption: `🖼 Референсы к заказу (${imageBuffers.length})` } : {})
+            })));
+            await bot.telegram.sendMessage(process.env.ADMIN_ID, adminText, { ...extra, reply_parameters: { message_id: album[0].message_id } });
+            return album.map(m => m.photo[m.photo.length - 1].file_id);
+        }
+        const imageBuffer = imageBuffers[0];
         // Подпись к фото ограничена 1024 символами — длинное ТЗ отправляем отдельным сообщением
         let photoMsg;
         if (adminText.length <= TELEGRAM_CAPTION_LIMIT) {
@@ -207,10 +232,10 @@ module.exports = function createServer(bot) {
             photoMsg = await bot.telegram.sendPhoto(process.env.ADMIN_ID, { source: imageBuffer }, { caption: '🖼 Референс к заказу ниже' });
             await bot.telegram.sendMessage(process.env.ADMIN_ID, adminText, { ...extra, reply_parameters: { message_id: photoMsg.message_id } });
         }
-        return photoMsg.photo[photoMsg.photo.length - 1].file_id;
+        return [photoMsg.photo[photoMsg.photo.length - 1].file_id];
     }
 
-    app.post('/api/order', orderLimiter, upload.single('image'), async (req, res) => {
+    app.post('/api/order', orderLimiter, uploadReferences, async (req, res) => {
         try {
             const { format, color, characters, background, description, initData } = req.body;
             const isUrgent = req.body.isUrgent === 'true';
@@ -243,8 +268,12 @@ module.exports = function createServer(bot) {
 
             const prices = await calculateOrderPrice({ format, color, characters, background, isUrgent });
 
-            const imageBuffer = req.file ? req.file.buffer : null;
-            const safety = imageBuffer ? await checkReferenceSafety(imageBuffer) : 'safe';
+            const files = [...(req.files?.image || []), ...(req.files?.images || [])];
+            if (files.length > MAX_REFERENCES) return res.status(400).send(`Можно прикрепить не больше ${MAX_REFERENCES} картинок`);
+            const imageBuffers = files.map(f => f.buffer);
+            // Хоть одна непристойная — отказ; хоть одна не проверена — пометка художнице
+            const verdicts = await Promise.all(imageBuffers.map(checkReferenceSafety));
+            const safety = verdicts.includes('unsafe') ? 'unsafe' : verdicts.includes('unchecked') ? 'unchecked' : 'safe';
             if (safety === 'unsafe') return res.status(400).send(tClient('msg_nsfw'));
             // 'unchecked' (сервис недоступен) — заказ принимаем, но художница увидит пометку в уведомлении
 
@@ -262,8 +291,8 @@ module.exports = function createServer(bot) {
 
             // Если художница не получила заявку, заказ не должен висеть «на рассмотрении» и блокировать клиента
             try {
-                const referenceFileId = await notifyAdminAboutOrder(newOrder, imageBuffer, safety === 'unchecked');
-                if (referenceFileId) await Order.updateOne({ _id: newOrder._id }, { referenceFileId });
+                const fileIds = await notifyAdminAboutOrder(newOrder, imageBuffers, safety === 'unchecked');
+                if (fileIds.length) await Order.updateOne({ _id: newOrder._id }, { referenceFileId: fileIds[0], referenceFileIds: fileIds });
             } catch (notifyError) {
                 console.error('[API /api/order] Не удалось уведомить админа, заказ откатывается:', notifyError.message);
                 await Order.deleteOne({ _id: newOrder._id });
@@ -275,7 +304,8 @@ module.exports = function createServer(bot) {
             } catch (e) {
                 console.error(`[API /api/order] Не удалось написать клиенту ${user.id}:`, e.message);
             }
-            res.sendStatus(200);
+            // Номер заказа — для экрана «Заявка отправлена» в форме
+            res.json({ success: true, orderId: shortId(newOrder) });
         } catch (error) {
             console.error('[API /api/order] КРИТИЧЕСКАЯ ОШИБКА:', error);
             res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже');
@@ -420,7 +450,10 @@ ${tipSection}
                 _id: { $in: orders.map(o => o._id) },
                 imageBase64: { $nin: [null, ''] }
             }).select('_id').lean()).map(o => o._id.toString()));
-            for (const o of orders) o.hasReference = !!o.referenceFileId || legacyWithImage.has(o._id.toString());
+            for (const o of orders) {
+                o.hasReference = !!o.referenceFileId || legacyWithImage.has(o._id.toString());
+                o.referenceCount = o.referenceFileIds?.length || (o.hasReference ? 1 : 0);
+            }
 
             // Бан-лист + последний известный ник каждого — одним запросом вместо запроса на каждого
             const bannedDocs = await BannedUser.find({}).lean();
@@ -460,17 +493,20 @@ ${tipSection}
     app.post('/api/admin/order/reference', checkAdmin, async (req, res) => {
         try {
             const { orderId } = req.body;
-            if (!mongoose.isValidObjectId(orderId)) return res.sendStatus(404);
-            const order = await Order.findById(orderId).select('referenceFileId imageBase64').lean();
+            const index = Number(req.body.index) || 0;
+            if (!mongoose.isValidObjectId(orderId) || !Number.isInteger(index) || index < 0 || index >= MAX_REFERENCES) return res.sendStatus(404);
+            const order = await Order.findById(orderId).select('referenceFileId referenceFileIds imageBase64').lean();
             if (!order) return res.sendStatus(404);
 
-            if (order.referenceFileId) {
-                const link = await bot.telegram.getFileLink(order.referenceFileId);
+            const fileIds = order.referenceFileIds?.length ? order.referenceFileIds : [order.referenceFileId].filter(Boolean);
+            if (fileIds.length) {
+                if (!fileIds[index]) return res.sendStatus(404);
+                const link = await bot.telegram.getFileLink(fileIds[index]);
                 const file = await axios.get(link.href, { responseType: 'arraybuffer', timeout: 15000 });
                 res.set('Content-Type', 'image/jpeg');
                 return res.send(Buffer.from(file.data));
             }
-            const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(order.imageBase64 || '');
+            const m = index === 0 && /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(order.imageBase64 || '');
             if (m) {
                 res.set('Content-Type', m[1]);
                 return res.send(Buffer.from(m[2], 'base64'));
