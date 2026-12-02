@@ -199,5 +199,18 @@
 "web_lang_aria": "Change language",
 "web_urgent_info_aria": "More about urgent orders",
 "web_prev": "Previous",
-"web_next": "Next"
+"web_next": "Next",
+"review_preview_title": "How your review will look in the channel",
+"review_rating_1": "Bad",
+"review_rating_2": "Meh",
+"review_rating_3": "Okay",
+"review_rating_4": "Good",
+"review_rating_5": "Excellent!",
+"review_thanks_title": "Thanks for the review!",
+"review_thanks_text": "It means a lot to the artist 💛",
+"review_thanks_tip": "And thank you for the tip — it means a lot to the artist 💛",
+"review_already_title": "Review already left",
+"review_already_text": "Thank you! This order can only be rated once.",
+"review_tip_error": "Couldn't create the tip invoice. Please try again",
+"review_text_aria": "Review text"
 }

@@ -199,5 +199,18 @@
 "web_lang_aria": "Змінити мову",
 "web_urgent_info_aria": "Докладніше про термінові замовлення",
 "web_prev": "Назад",
-"web_next": "Далі"
+"web_next": "Далі",
+"review_preview_title": "Так відгук з’явиться в каналі",
+"review_rating_1": "Погано",
+"review_rating_2": "Так собі",
+"review_rating_3": "Нормально",
+"review_rating_4": "Добре",
+"review_rating_5": "Чудово!",
+"review_thanks_title": "Дякуємо за відгук!",
+"review_thanks_text": "Художниці дуже приємно 💛",
+"review_thanks_tip": "І дякуємо за чайові — художниці дуже приємно 💛",
+"review_already_title": "Відгук уже залишено",
+"review_already_text": "Дякуємо! Повторно оцінити це замовлення не можна.",
+"review_tip_error": "Не вдалося створити рахунок на чайові. Спробуйте ще раз",
+"review_text_aria": "Текст відгуку"
 }

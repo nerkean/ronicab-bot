@@ -199,5 +199,18 @@
 "web_lang_aria": "Сменить язык",
 "web_urgent_info_aria": "Подробнее о срочных заказах",
 "web_prev": "Назад",
-"web_next": "Далее"
+"web_next": "Далее",
+"review_preview_title": "Так отзыв появится в канале",
+"review_rating_1": "Плохо",
+"review_rating_2": "Так себе",
+"review_rating_3": "Нормально",
+"review_rating_4": "Хорошо",
+"review_rating_5": "Отлично!",
+"review_thanks_title": "Спасибо за отзыв!",
+"review_thanks_text": "Художнице очень приятно 💛",
+"review_thanks_tip": "И спасибо за чаевые — художнице очень приятно 💛",
+"review_already_title": "Отзыв уже оставлен",
+"review_already_text": "Спасибо! Повторно оценить этот заказ нельзя.",
+"review_tip_error": "Не удалось создать счёт на чаевые. Попробуйте ещё раз",
+"review_text_aria": "Текст отзыва"
 }

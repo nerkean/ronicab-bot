@@ -122,6 +122,8 @@ module.exports = function createServer(bot) {
     const orderLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 3, message: 'Слишком много попыток.' });
     const reviewLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, message: 'Слишком много попыток.' });
     const notifyLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: 'Слишком много попыток.' });
+    // Проверка «отзыв уже оставлен» при каждом открытии страницы — свой лимит, чтобы не съедать попытки отправки
+    const statusLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, message: 'Слишком много попыток.' });
 
     // Для аптайм-монитора (UptimeRobot и т.п.): 200 — всё в порядке, 503 — нет связи с базой
     app.get('/healthz', (req, res) => {
@@ -345,6 +347,20 @@ module.exports = function createServer(bot) {
         } catch (error) {
             console.error('[API /api/tip-invoice] ОШИБКА:', error);
             res.status(500).json({ error: 'Внутренняя ошибка сервера' });
+        }
+    });
+
+    // Страница отзыва при открытии: оставлен ли уже отзыв (чтобы не заполнять форму зря)
+    app.post('/api/review/status', statusLimiter, async (req, res) => {
+        try {
+            const { orderId, initData } = req.body;
+            if (!verifyTelegramWebAppData(initData, process.env.BOT_TOKEN)) return res.status(403).send('Запрещено');
+            const order = await findOwnCompletedOrder(orderId, getUserFromInitData(initData));
+            if (!order) return res.status(404).send('Заказ не найден');
+            res.json({ reviewed: order.rating > 0 });
+        } catch (e) {
+            reportError('API /api/review/status', e);
+            res.status(500).send('Внутренняя ошибка сервера');
         }
     });
 
