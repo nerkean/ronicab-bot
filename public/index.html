@@ -121,8 +121,26 @@
         .hint { font-size: 13px; color: var(--muted); font-weight: 600; text-align: right; }
 
         /* ПОРТФОЛИО: крупная лента со свайпом */
-        .portfolio-slider { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 0 20px 10px; margin: 0 -20px; scrollbar-width: none; }
+        .portfolio-slider { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 20px; padding: 0 20px 10px; margin: 0 -20px; scrollbar-width: none; }
         .portfolio-slider::-webkit-scrollbar { display: none; }
+        /* На компьютере: стрелки по бокам и перетаскивание мышью (колесом горизонтальную ленту не пролистать) */
+        .portfolio-wrap { position: relative; }
+        .portfolio-arrow {
+            position: absolute; top: calc(50% - 5px); transform: translateY(-50%); z-index: 2; display: none;
+            width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--border); cursor: pointer;
+            background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+            color: var(--text); font-size: 15px; align-items: center; justify-content: center; box-shadow: var(--shadow);
+            transition: opacity 0.2s, transform 0.2s;
+        }
+        .portfolio-arrow.prev { left: -6px; } .portfolio-arrow.next { right: -6px; }
+        .portfolio-arrow:hover { transform: translateY(-50%) scale(1.08); }
+        .portfolio-arrow[disabled] { opacity: 0; pointer-events: none; }
+        @media (hover: hover) and (pointer: fine) {
+            .portfolio-arrow { display: flex; }
+            .portfolio-slider { cursor: grab; }
+            .portfolio-slider.dragging { cursor: grabbing; scroll-snap-type: none; }
+            .portfolio-slider.dragging img { pointer-events: none; }
+        }
         .portfolio-item { flex: 0 0 60%; scroll-snap-align: start; position: relative; border-radius: 22px; overflow: hidden; aspect-ratio: 4 / 5; box-shadow: var(--shadow); background: var(--surface-2); }
         .portfolio-item img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: pointer; }
         .portfolio-item span { position: absolute; left: 10px; bottom: 10px; background: rgba(20, 14, 30, 0.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: #fff; padding: 6px 11px; border-radius: 20px; font-size: 13px; font-weight: 700; pointer-events: none; }
@@ -324,6 +342,9 @@
     <!-- ПОРТФОЛИО (те же картинки — константа PORTFOLIO в bot/common.js). data-color — для подписи «от N ₴» -->
     <div class="form-group fade-in-up delay-1">
         <div class="section-title"><h2 class="main-label" data-i18n="web_portfolio_title">Примеры работ</h2><span class="hint" data-i18n="web_portfolio_hint">листайте →</span></div>
+        <div class="portfolio-wrap">
+        <button type="button" class="portfolio-arrow prev" data-i18n-aria="web_prev" aria-label="Назад"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+        <button type="button" class="portfolio-arrow next" data-i18n-aria="web_next" aria-label="Далее"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
         <div class="portfolio-slider">
             <div class="portfolio-item" data-color="Full Render">
                 <img src="https://i.ibb.co/j9YvqX5R/photo-2026-06-26-01-34-36.jpg" alt="Full render" tabindex="0" role="button">
@@ -337,6 +358,7 @@
                 <img src="https://i.ibb.co/9HVr32m5/photo-2026-01-31-19-24-32.jpg" alt="Sketch" tabindex="0" role="button">
                 <span data-i18n="web_opt_sketch">Скетч</span><b></b>
             </div>
+        </div>
         </div>
     </div>
 
@@ -1195,6 +1217,54 @@
             img.addEventListener('click', () => openGallery(portfolioItems(), i));
             img.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openGallery(portfolioItems(), i); } });
         });
+
+        // Лента портфолио на компьютере: стрелки листают на одну работу, мышью можно тянуть
+        const slider = document.querySelector('.portfolio-slider');
+        const arrowPrev = document.querySelector('.portfolio-arrow.prev');
+        const arrowNext = document.querySelector('.portfolio-arrow.next');
+        function updateArrows() {
+            arrowPrev.disabled = slider.scrollLeft <= 4;
+            arrowNext.disabled = slider.scrollLeft + slider.clientWidth >= slider.scrollWidth - 4;
+        }
+        function stepPortfolio(dir) {
+            const item = slider.querySelector('.portfolio-item');
+            const step = item ? item.getBoundingClientRect().width + 12 : slider.clientWidth * 0.6;
+            slider.scrollBy({ left: dir * step, behavior: 'smooth' });
+        }
+        arrowPrev.addEventListener('click', () => stepPortfolio(-1));
+        arrowNext.addEventListener('click', () => stepPortfolio(1));
+        slider.addEventListener('scroll', updateArrows, { passive: true });
+        window.addEventListener('resize', updateArrows);
+        updateArrows();
+
+        // Перетаскивание мышью. Если потянули — клик по работе не открывает галерею
+        let drag = null;
+        let suppressClick = false;
+        slider.addEventListener('pointerdown', (e) => {
+            if (e.pointerType !== 'mouse' || e.button !== 0) return;
+            drag = { x: e.clientX, left: slider.scrollLeft, moved: false };
+        });
+        window.addEventListener('pointermove', (e) => {
+            if (!drag) return;
+            const dx = e.clientX - drag.x;
+            if (!drag.moved && Math.abs(dx) > 5) { drag.moved = true; slider.classList.add('dragging'); }
+            if (drag.moved) slider.scrollLeft = drag.left - dx;
+        });
+        window.addEventListener('pointerup', () => {
+            if (!drag) return;
+            if (drag.moved) {
+                suppressClick = true;
+                setTimeout(() => { suppressClick = false; }, 0);
+                slider.classList.remove('dragging');
+                // Доводим до ближайшей работы, как при свайпе
+                const item = slider.querySelector('.portfolio-item');
+                const step = item ? item.getBoundingClientRect().width + 12 : 1;
+                slider.scrollTo({ left: Math.round(slider.scrollLeft / step) * step, behavior: 'smooth' });
+            }
+            drag = null;
+        });
+        slider.addEventListener('click', (e) => { if (suppressClick) { e.stopPropagation(); e.preventDefault(); } }, true);
+        slider.addEventListener('dragstart', (e) => e.preventDefault());
 
         modal.addEventListener('click', (e) => { if (e.target === modal) closeOverlay(); });
         modal.querySelector('.close-btn').addEventListener('click', closeOverlay);

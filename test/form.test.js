@@ -186,6 +186,38 @@ const pics = [1, 2, 3, 4].map(i => { const p = path.join(tmp, `ref${i}.png`); fs
         st = await page.evaluate(() => ({ show: document.getElementById('image-modal').classList.contains('show'), back: Telegram.WebApp.BackButton.isVisible }));
         check('Esc закрывает галерею и прячет «Назад»', !st.show && !st.back, JSON.stringify(st));
 
+        // Портфолио на компьютере (у puppeteer мышь): стрелки и перетаскивание
+        const pf = () => page.evaluate(() => {
+            const s = document.querySelector('.portfolio-slider');
+            return { left: Math.round(s.scrollLeft), prev: document.querySelector('.portfolio-arrow.prev').disabled, next: document.querySelector('.portfolio-arrow.next').disabled,
+                shown: getComputedStyle(document.querySelector('.portfolio-arrow.next')).display };
+        });
+        await page.evaluate(() => document.querySelector('.portfolio-slider').scrollIntoView({ block: 'center' }));
+        st = await pf();
+        check('ПК: стрелки видны, «назад» в начале выключена', st.shown === 'flex' && st.prev && !st.next, JSON.stringify(st));
+        await page.click('.portfolio-arrow.next');
+        await sleep(700);
+        const afterArrow = await pf();
+        check('ПК: стрелка «вперёд» листает ленту', afterArrow.left > 100 && !afterArrow.prev, JSON.stringify(afterArrow));
+        await page.click('.portfolio-arrow.prev');
+        await sleep(700);
+        const box = await page.$eval('.portfolio-item img', el => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+        await page.mouse.move(box.x, box.y);
+        await page.mouse.down();
+        for (let i = 1; i <= 15; i++) await page.mouse.move(box.x - i * 20, box.y);
+        await page.mouse.up();
+        await sleep(700);
+        st = await pf();
+        const opened = await page.evaluate(() => document.getElementById('image-modal').classList.contains('show'));
+        check('ПК: ленту можно тянуть мышью, галерея при этом не открывается', st.left > 100 && !opened, JSON.stringify({ ...st, opened }));
+        await page.evaluate(() => document.querySelector('.portfolio-slider').scrollTo({ left: 0 }));
+        await sleep(300);
+        await page.click('.portfolio-item img');
+        await sleep(200);
+        check('ПК: обычный клик по работе всё так же открывает галерею', await page.evaluate(() => document.getElementById('image-modal').classList.contains('show')));
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => window.scrollTo(0, 0));
+
         // Референсы
         await page.evaluate(() => { window.alerts = []; Telegram.WebApp.showAlert = (m) => window.alerts.push(m); });
         const input = await page.$('#image');
