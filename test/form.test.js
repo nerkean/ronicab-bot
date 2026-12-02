@@ -122,6 +122,20 @@ const pics = [1, 2, 3, 4].map(i => { const p = path.join(tmp, `ref${i}.png`); fs
         page = await open(U);
         st = await page.evaluate(() => ({ q: document.getElementById('queue-card').innerText.replace(/\s+/g, ' '), full: document.getElementById('queue-card').classList.contains('full') }));
         check('Очередь: «Свободно мест: 2 из 3 · Готовность ≈ 9 дн.»', /Свободно мест: 2 из 3/.test(st.q) && /9 дн/.test(st.q) && !st.full, st.q);
+        st = await page.evaluate(() => ({
+            prices: [...document.querySelectorAll('.card-option .opt-price')].map(e => e.innerText).join(' '),
+            from: [...document.querySelectorAll('.portfolio-item b')].map(e => e.innerText).join(' '),
+            sticky: document.getElementById('sticky-sum').innerText,
+            stickyShown: !document.getElementById('sticky-total').classList.contains('hidden')
+        }));
+        check('Цены на опциях из прайса: формат, +надбавки, ×множители', st.prices === '250 ₴ 150 ₴ 100 ₴ +0 ₴ +50 ₴ +150 ₴ ×1 ×1.9 ×2.9 +0 ₴ +50 ₴', st.prices);
+        check('Портфолио: «от N ₴» = самый дешёвый формат + стиль', st.from === 'от 250 ₴ от 150 ₴ от 100 ₴', st.from);
+        check('Плашка с итогом видна вверху страницы и показывает сумму', st.stickyShown && st.sticky === '250 ₴', JSON.stringify(st));
+        await page.evaluate(() => document.getElementById('price-container').scrollIntoView({ block: 'center' }));
+        await sleep(500);
+        check('Когда чек на экране — плашка прячется', await page.evaluate(() => document.getElementById('sticky-total').classList.contains('hidden')));
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await sleep(300);
 
         await page.click('.card-group[data-category="format"] .card-option[data-value="Avatar"]');
         await page.click('.chip[data-chip="web_chip_pose"]');

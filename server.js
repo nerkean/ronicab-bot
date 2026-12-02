@@ -357,10 +357,29 @@ module.exports = function createServer(bot) {
             if (!verifyTelegramWebAppData(initData, process.env.BOT_TOKEN)) return res.status(403).send('Запрещено');
             const order = await findOwnCompletedOrder(orderId, getUserFromInitData(initData));
             if (!order) return res.status(404).send('Заказ не найден');
-            res.json({ reviewed: order.rating > 0 });
+            res.json({ reviewed: order.rating > 0, orderId: shortId(order), hasArt: !!order.finalImageFileId });
         } catch (e) {
             reportError('API /api/review/status', e);
             res.status(500).send('Внутренняя ошибка сервера');
+        }
+    });
+
+    // Готовый арт для шапки страницы отзыва — только владельцу завершённого заказа
+    app.post('/api/review/art', statusLimiter, async (req, res) => {
+        try {
+            const { orderId, initData } = req.body;
+            if (!verifyTelegramWebAppData(initData, process.env.BOT_TOKEN)) return res.status(403).send('Запрещено');
+            const order = await findOwnCompletedOrder(orderId, getUserFromInitData(initData));
+            if (!order || !order.finalImageFileId) return res.sendStatus(404);
+            const link = await bot.telegram.getFileLink(order.finalImageFileId);
+            const file = await axios.get(link.href, { responseType: 'arraybuffer', timeout: 15000 });
+            res.set('Content-Type', 'image/jpeg');
+            res.set('Cache-Control', 'private, max-age=3600');
+            res.send(Buffer.from(file.data));
+        } catch (e) {
+            // Не критично: страница покажет обычную шапку без арта
+            console.error('[API /api/review/art] Не удалось отдать арт:', e.message);
+            res.sendStatus(404);
         }
     });
 

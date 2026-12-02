@@ -23,8 +23,15 @@ Telegram.prototype.callApi = async function (method, payload = {}) {
         return 'https://t.me/$invoice';
     }
     if (method === 'sendMessage') return { message_id: calls.length };
+    if (method === 'getFile') return { file_id: payload.file_id, file_path: `photos/${payload.file_id}.jpg` };
     return true;
 };
+
+// Готовый арт скачивается по ссылке Telegram — отдаём PNG 2×2
+const ART = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64');
+const axios = require(path.join(ROOT, 'node_modules/axios'));
+let artRequests = [];
+axios.get = async (url) => { artRequests.push(url); return { data: ART }; };
 const channelPosts = () => calls.filter(c => c.method === 'sendMessage' && String(c.payload.chat_id) === '-100500');
 
 (async () => {
@@ -39,13 +46,18 @@ const channelPosts = () => calls.filter(c => c.method === 'sendMessage' && Strin
     const base = `http://127.0.0.1:${srv.address().port}`;
 
     const U = { id: 801, first_name: 'Rita', username: 'rita_art', language_code: 'ru' };
-    const o1 = await Order.create({ userId: 801, username: '@rita_art', status: 'completed', format: 'Avatar', color: 'Sketch', priceUah: 100 });
+    const o1 = await Order.create({ userId: 801, username: '@rita_art', status: 'completed', format: 'Avatar', color: 'Sketch', priceUah: 100, finalImageFileId: 'FINAL_ART' });
     const o2 = await Order.create({ userId: 801, username: '@rita_art', status: 'completed', format: 'Avatar', color: 'Sketch', priceUah: 100 });
 
     // ---------- API ----------
     const status = (orderId, user) => fetch(base + '/api/review/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId, initData: initData(user) }) });
     let res = await status(o1.id, U);
-    check('/api/review/status: свой заказ без отзыва → reviewed=false', res.status === 200 && (await res.json()).reviewed === false);
+    const st0 = await res.json();
+    check('/api/review/status: свой заказ без отзыва → reviewed=false, номер и наличие арта', res.status === 200 && st0.reviewed === false && st0.orderId === o1.id.slice(-6) && st0.hasArt === true, JSON.stringify(st0));
+    const art = (orderId, user) => fetch(base + '/api/review/art', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId, initData: initData(user) }) });
+    res = await art(o1.id, U);
+    check('/api/review/art: свой заказ → картинка из Telegram', res.status === 200 && Buffer.from(await res.arrayBuffer()).equals(ART) && artRequests.at(-1).endsWith('FINAL_ART.jpg'));
+    check('/api/review/art: чужой заказ → 404, заказ без арта → 404', (await art(o1.id, { id: 802 })).status === 404 && (await art(o2.id, U)).status === 404);
     check('/api/review/status: чужой заказ → 404', (await status(o1.id, { id: 802 })).status === 404);
     res = await fetch(base + '/api/review/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId: o1.id, initData: 'user=%7B%22id%22%3A801%7D&hash=bad' }) });
     check('/api/review/status: поддельная подпись → 403', res.status === 403);
@@ -84,6 +96,8 @@ const channelPosts = () => calls.filter(c => c.method === 'sendMessage' && Strin
         let page = await open(o1.id, U);
         let st = await state(page);
         check('До оценки: без предпросмотра и без кнопки отправки', st.preview === null && st.main === null && st.label === '', JSON.stringify(st));
+        const artState = await page.evaluate(() => ({ loaded: document.getElementById('art-img').classList.contains('loaded'), badge: document.getElementById('art-badge').innerText }));
+        check('Шапка: готовый арт загружен, плашка с номером заказа', artState.loaded && artState.badge === `✦ Ваш арт · #${o1.id.slice(-6)}`, JSON.stringify(artState));
 
         await page.click('.star[data-value="4"]');
         st = await state(page);

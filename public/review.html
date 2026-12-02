@@ -3,234 +3,160 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Оставить отзыв</title>
+    <title>Отзыв · ronicab</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer">
-    
+
     <style>
-        /* СВЕТЛАЯ ТЕМА */
-        :root { 
-            --bg: #F7F7F9; 
-            --surface: #FFFFFF; 
-            --text: #1C1C1E; 
-            --muted: #8E8E93; 
-            --border: #E5E5EA; 
-            --accent: #000000;
-            --star-active: #FF9500;
-            --star-inactive: #E5E5EA;
-            --card-bg: #F2F2F7;
+        /* Палитра — как в форме заказа (public/index.html) */
+        :root {
+            --bg: #FBF8FF; --surface: #FFFFFF; --surface-2: #F4EFFC; --text: #2A2140; --muted: #8A7FA3; --border: #ECE5F7;
+            --lav: #9B7BD8; --pink: #EE8FBE; --star: #F6B73C; --star-off: #E6DEF2;
+            --glass: rgba(255, 255, 255, 0.82);
+            --grad: linear-gradient(135deg, #A98BE6 0%, #EE8FBE 100%);
+            --grad-soft: linear-gradient(135deg, #F1EAFE 0%, #FDE9F3 100%);
+            --shadow: 0 10px 30px rgba(120, 90, 180, 0.10);
+            --shadow-strong: 0 16px 40px rgba(160, 110, 210, 0.35);
+            --safe-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+            --safe-bottom: calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px));
         }
-        
-        /* ТЕМНАЯ ТЕМА (OLED) */
         body.dark-theme {
-            --bg: #000000; 
-            --surface: #1C1C1E; 
-            --text: #F2F2F7; 
-            --muted: #98989D; 
-            --border: #38383A; 
-            --accent: #FFFFFF;
-            --star-active: #FF9F0A;
-            --star-inactive: #38383A;
-            --card-bg: #2C2C2E;
+            --bg: #120E1A; --surface: #1C1626; --surface-2: #251E31; --text: #F3EEFB; --muted: #A397B8; --border: #30273F;
+            --lav: #B79CF0; --pink: #F5A3C9; --star-off: #352B46;
+            --glass: rgba(28, 22, 38, 0.85);
+            --grad: linear-gradient(135deg, #8E6FD6 0%, #D9739F 100%);
+            --grad-soft: linear-gradient(135deg, #251C36 0%, #2D1B2A 100%);
+            --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+            --shadow-strong: 0 16px 40px rgba(0, 0, 0, 0.5);
         }
-        
-        body { 
-            font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); 
-            margin: 0; padding: 16px 16px 40px; -webkit-font-smoothing: antialiased; 
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); margin: 0;
+            padding: calc(16px + var(--safe-top)) 16px calc(40px + var(--safe-bottom)); -webkit-font-smoothing: antialiased;
             transition: background 0.3s, color 0.3s, opacity 0.4s ease;
         }
         body.loading { opacity: 0; }
-        
-        /* АНИМАЦИИ */
+        h1, h2, h3 { font-family: 'Nunito', 'Inter', sans-serif; }
+        button { font-family: inherit; }
         .fade-in-up { animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; opacity: 0; transform: translateY(15px); }
         @keyframes fadeInUp { to { opacity: 1; transform: translateY(0); } }
-        
-        .bounce-in { animation: bounceIn 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; opacity: 0; transform: scale(0.5); }
-        @keyframes bounceIn { to { opacity: 1; transform: scale(1); } }
+        .delay-1 { animation-delay: 0.1s; } .delay-2 { animation-delay: 0.2s; }
 
-        .delay-1 { animation-delay: 0.1s; }
-        .delay-2 { animation-delay: 0.2s; }
-
-        /* ПЛАВАЮЩАЯ КНОПКА ЯЗЫКА (ФИКСИРОВАННАЯ И С БЛЮРОМ) */
         .lang-fab {
-            position: fixed; top: 16px; right: 16px; /* Фиксируем на экране */
-            background: rgba(255, 255, 255, 0.85); /* Полупрозрачный фон */
-            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); /* Эффект матового стекла */
-            border: 1px solid var(--border); border-radius: 30px;
-            height: 40px; min-width: 40px;
-            display: flex; align-items: center; justify-content: center;
-            cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.05);
-            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
-            z-index: 1000; overflow: hidden; padding: 0 12px; box-sizing: border-box;
+            position: fixed; top: calc(16px + var(--safe-top)); right: 16px; z-index: 1000;
+            background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+            border: 1px solid var(--border); border-radius: 20px; padding: 8px 13px; cursor: pointer;
+            font-weight: 800; font-size: 13px; color: var(--text); display: flex; gap: 7px; align-items: center;
         }
-        body.dark-theme .lang-fab { background: rgba(28, 28, 30, 0.85); }
-        
-        .lang-fab.expanded { 
-            min-width: 86px; padding: 0 16px; 
-            border-color: var(--star-active); 
-            box-shadow: 0 8px 24px rgba(255, 149, 0, 0.15); 
-        }
-        
-        .lang-fab i { font-size: 18px; color: var(--muted); transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.3s; }
-        .lang-fab.expanded i { transform: rotate(360deg); color: var(--star-active); }
-        
-        .lang-text {
-            font-size: 14px; font-weight: 800; color: var(--text);
-            margin-left: 0; opacity: 0; width: 0; overflow: hidden;
-            transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); white-space: nowrap;
-        }
-        .lang-fab.expanded .lang-text { margin-left: 8px; opacity: 1; width: 22px; }
+        .lang-fab i { color: var(--lav); transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        .lang-fab.expanded i { transform: rotate(360deg); }
 
-        @media (hover: hover) {
-            .lang-fab:hover { min-width: 86px; padding: 0 16px; border-color: var(--star-active); box-shadow: 0 8px 24px rgba(255, 149, 0, 0.15); }
-            .lang-fab:hover i { transform: rotate(360deg); color: var(--star-active); }
-            .lang-fab:hover .lang-text { margin-left: 8px; opacity: 1; width: 22px; }
-        }
+        /* ШАПКА: готовый арт клиента (если есть) или градиент с кубком */
+        .art { position: relative; border-radius: 26px; overflow: hidden; aspect-ratio: 4 / 3.4; box-shadow: var(--shadow); margin-bottom: -46px; background: var(--grad); display: flex; align-items: center; justify-content: center; }
+        .art.no-art { aspect-ratio: auto; height: 170px; }
+        .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.5s; cursor: zoom-in; }
+        .art img.loaded { opacity: 1; }
+        .art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, rgba(18,14,26,0.45)); pointer-events: none; }
+        .art-icon { color: #fff; font-size: 52px; opacity: 0.9; margin-bottom: 30px; }
+        .art.has-art .art-icon { display: none; }
+        .art-badge { position: absolute; left: 14px; top: 14px; z-index: 1; background: rgba(255,255,255,0.9); color: #2A2140; font-weight: 800; font-size: 12px; padding: 6px 12px; border-radius: 20px; }
+        .art-badge:empty { display: none; }
 
-        /* ОСНОВНАЯ КАРТОЧКА (БЕЗ ПУСТОГО МЕСТА) */
-        .card {
-            background: var(--surface); border-radius: 32px; padding: 40px 20px 24px;
-            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.04); text-align: center;
-            border: 1px solid var(--border);
-        }
+        .card { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 26px; padding: 26px 20px 22px; text-align: center; box-shadow: var(--shadow); margin: 0 8px; }
+        h1 { margin: 0 0 6px; font-size: 26px; font-weight: 900; letter-spacing: -0.02em; }
+        p.subtitle { color: var(--muted); font-size: 15px; margin: 0 0 18px; line-height: 1.4; font-weight: 500; }
 
-        .confetti-icon { 
-            font-size: 56px; margin-bottom: 12px; color: var(--star-active);
-            text-shadow: 0 8px 24px rgba(255, 149, 0, 0.3); margin-top: 8px;
-        }
-
-        h1 { font-size: 26px; font-weight: 800; margin: 0 0 10px 0; letter-spacing: -0.02em; color: var(--text); }
-        p.subtitle { font-size: 15px; color: var(--muted); margin: 0 0 28px 0; line-height: 1.4; font-weight: 500;}
-        
-        .stars { display: flex; justify-content: center; gap: 8px; margin-bottom: 32px; flex-direction: row-reverse; }
-        .star { font-size: 44px; color: var(--star-inactive); cursor: pointer; transition: transform 0.2s, color 0.2s; user-select: none; line-height: 1; }
-        .star:hover, .star:hover ~ .star, .star.active, .star.active ~ .star { color: var(--star-active); text-shadow: 0 4px 16px rgba(255, 149, 0, 0.3); }
+        .stars { display: flex; justify-content: center; gap: 6px; flex-direction: row-reverse; }
+        .star { font-size: 40px; color: var(--star-off); cursor: pointer; transition: transform 0.2s, color 0.2s; background: none; border: none; padding: 0 2px; line-height: 1; -webkit-tap-highlight-color: transparent; }
+        .star:hover, .star:hover ~ .star, .star.active, .star.active ~ .star { color: var(--star); }
         .star:active { transform: scale(0.85); }
+        .rating-label { min-height: 24px; margin: 8px 0 18px; font-family: 'Nunito', 'Inter', sans-serif; font-size: 17px; font-weight: 800; color: var(--lav); }
+        .rating-label:not(:empty)::after { content: ' ✦'; color: var(--pink); }
 
-        textarea { 
-            width: 100%; padding: 18px; border-radius: 20px; border: 1.5px solid var(--border); 
-            font-family: 'Inter', sans-serif; font-size: 15px; min-height: 120px; 
-            box-sizing: border-box; resize: vertical; margin-bottom: 24px; 
-            background: var(--card-bg); transition: 0.2s; outline: none; color: var(--text);
+        textarea {
+            width: 100%; min-height: 96px; border-radius: 18px; border: 1.5px solid var(--border); background: var(--surface-2);
+            padding: 14px 16px; font: 500 15px 'Inter', sans-serif; color: var(--text); resize: vertical; outline: none; transition: 0.2s;
         }
-        textarea:focus { background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,0,0,0.05);}
-        body.dark-theme textarea:focus { box-shadow: 0 0 0 3px rgba(255,255,255,0.05); border-color: var(--border);}
-        
-        /* БЛОК АНОНИМНОСТИ */
-        .anonymous-card { 
-            background: var(--card-bg); border-radius: 20px; padding: 18px 20px; 
-            display: flex; justify-content: space-between; align-items: center; 
-            margin-bottom: 32px; border: 2px solid transparent; transition: 0.3s;
-        }
-        .anonymous-card.active { background: var(--surface); border-color: var(--star-active); box-shadow: 0 8px 24px rgba(255, 149, 0, 0.1); }
-        .anonymous-info { display: flex; align-items: center; gap: 14px; }
-        .anonymous-icon { font-size: 24px; color: var(--muted); display: flex; align-items: center; transition: 0.3s;}
-        .anonymous-text { text-align: left; }
-        .anonymous-title { font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 2px;}
-        .anonymous-desc { font-size: 13px; color: var(--muted); }
+        textarea:focus { border-color: var(--lav); background: var(--surface); }
+        .text-counter { text-align: right; font-size: 12px; color: var(--muted); font-weight: 600; margin: 6px 4px 0; font-variant-numeric: tabular-nums; }
+        .text-counter.near { color: var(--pink); }
 
-        .switch { position: relative; display: inline-block; width: 52px; height: 30px; flex-shrink: 0; }
+        .anonymous-card { display: flex; align-items: center; gap: 12px; text-align: left; background: var(--surface-2); border-radius: 18px; padding: 14px 16px; margin-top: 12px; border: 1.5px solid transparent; transition: 0.3s; }
+        .anonymous-card.active { border-color: var(--lav); background: var(--surface); }
+        .anonymous-icon { width: 38px; height: 38px; border-radius: 12px; background: var(--surface); color: var(--lav); display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: 0.3s; }
+        .anonymous-card.active .anonymous-icon { background: var(--grad); color: #fff !important; }
+        .anonymous-text { flex: 1; }
+        .anonymous-title { display: block; font-weight: 700; font-size: 15px; }
+        .anonymous-desc { display: block; color: var(--muted); font-weight: 500; font-size: 12.5px; line-height: 1.35; margin-top: 2px; }
+        .switch { position: relative; display: inline-block; width: 50px; height: 30px; flex-shrink: 0; }
         .switch input { opacity: 0; width: 0; height: 0; }
-        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--muted); transition: .3s; border-radius: 34px; }
-        .slider:before { position: absolute; content: ""; height: 26px; width: 26px; left: 2px; bottom: 2px; background-color: white; transition: .3s; border-radius: 50%; box-shadow: 0 2px 4px rgba(0,0,0,0.2);}
-        input:checked + .slider { background-color: var(--star-active); }
-        input:checked + .slider:before { transform: translateX(22px); }
+        .slider { position: absolute; cursor: pointer; inset: 0; background: var(--border); transition: .3s; border-radius: 34px; }
+        .slider:before { position: absolute; content: ""; height: 24px; width: 24px; left: 3px; bottom: 3px; background: #fff; transition: .3s; border-radius: 50%; box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
+        input:checked + .slider { background: var(--grad); }
+        input:checked + .slider:before { transform: translateX(20px); }
 
-        /* ЧАЕВЫЕ */
-        .tips-section { text-align: left; }
-        .tips-section h3 { font-size: 17px; font-weight: 800; margin: 0 0 16px 0; color: var(--text); letter-spacing: -0.01em;}
-        .tips-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px;}
-        
-        .tip-card { 
-            position: relative; overflow: hidden; border: 2px solid transparent; 
-            border-radius: 18px; padding: 20px 12px; text-align: center; cursor: pointer; 
-            background: var(--card-bg); transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); 
-            display: flex; flex-direction: column; justify-content: center; z-index: 1;
-        }
-        
-        .tip-card .amount { position: relative; z-index: 2; font-weight: 800; font-size: 20px; color: var(--muted); transition: 0.3s;}
-        
-        .card-bg-icon {
-            position: absolute; right: -5px; bottom: -15px; font-size: 65px;
-            color: var(--muted); opacity: 0.12; transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-            z-index: 0; transform: rotate(-15deg);
-        }
-
-        .tip-card.selected { 
-            background: var(--surface); border-color: var(--star-active); 
-            transform: translateY(-3px); box-shadow: 0 12px 24px rgba(255, 149, 0, 0.15);
-        }
-        .tip-card.selected .amount { color: var(--star-active); }
-        .tip-card.selected .card-bg-icon {
-            color: var(--star-active); opacity: 0.2; transform: rotate(0deg) scale(1.1);
-        }
+        .tips-section { text-align: left; margin-top: 26px; }
+        .tips-section h3 { font-size: 18px; font-weight: 800; margin: 0 4px 12px; }
+        .tips-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 10px; }
+        .tip-card { background: var(--surface); border: 1.5px solid var(--border); border-radius: 18px; padding: 14px 8px; text-align: center; cursor: pointer; transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1); -webkit-tap-highlight-color: transparent; }
+        .tip-card .amount { display: block; font-family: 'Nunito', 'Inter', sans-serif; font-weight: 900; font-size: 20px; }
+        .tip-card .unit { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 2px; }
+        .tip-card.selected { background: var(--grad); color: #fff; border-color: transparent; box-shadow: var(--shadow-strong); transform: translateY(-2px); }
+        .tip-card.selected .unit { color: rgba(255,255,255,0.85); }
         .tip-card:active { transform: scale(0.96); }
-        
         .custom-tip { position: relative; }
-        .custom-tip input { width: 100%; padding: 18px 18px 18px 48px; border-radius: 18px; border: 1.5px solid var(--border); font-family: 'Inter', sans-serif; font-size: 16px; color: var(--text); background: var(--card-bg); box-sizing: border-box; outline: none; transition: 0.2s; font-weight: 600; }
-        .custom-tip input:focus { border-color: var(--star-active); background: var(--surface); }
-        .custom-tip .icon { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--star-active); }
-        /* ВЫРЕЗЫ ЭКРАНА: Telegram (Bot API 8.0+) выставляет эти переменные сам */
-        :root {
-            --safe-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
-            --safe-bottom: calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px));
-            --ok: #34C759;
-        }
-        body { padding-top: calc(16px + var(--safe-top)); padding-bottom: calc(40px + var(--safe-bottom)); }
-        .lang-fab { top: calc(16px + var(--safe-top)); font-family: inherit; }
-        .star, .tip-card, .lang-fab { -webkit-tap-highlight-color: transparent; }
-        .star:focus-visible, .tip-card:focus-visible, .lang-fab:focus-visible, button:focus-visible, .switch input:focus-visible + .slider {
-            outline: 3px solid var(--star-active); outline-offset: 3px; border-radius: 12px;
-        }
-        .star { background: none; border: none; padding: 0; font-family: inherit; }
-
-        .rating-label { min-height: 20px; margin: -20px 0 24px; font-size: 15px; font-weight: 700; color: var(--star-active); transition: opacity 0.2s; }
-        .rating-label:empty { opacity: 0; }
-        .text-counter { text-align: right; font-size: 12px; color: var(--muted); font-weight: 600; margin: -18px 4px 24px; font-variant-numeric: tabular-nums; }
-        .text-counter.near { color: var(--star-active); }
+        .custom-tip input { width: 100%; padding: 15px 16px 15px 44px; border-radius: 16px; border: 1.5px solid var(--border); font: 600 15px 'Inter', sans-serif; color: var(--text); background: var(--surface-2); outline: none; transition: 0.2s; }
+        .custom-tip input:focus { border-color: var(--lav); background: var(--surface); }
+        .custom-tip .icon { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--star); }
 
         /* ПРЕДПРОСМОТР ПОСТА В КАНАЛЕ */
-        .preview { text-align: left; margin-bottom: 32px; display: none; }
+        .preview { text-align: left; margin-top: 26px; display: none; }
         .preview.show { display: block; animation: fadeInUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-        .preview-title { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 10px 4px; }
-        .bubble {
-            background: var(--card-bg); border-radius: 18px 18px 18px 6px; padding: 14px 16px;
-            font-size: 14px; line-height: 1.5; color: var(--text); white-space: pre-wrap; word-break: break-word;
-        }
+        .preview-title { font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 0 4px 10px; }
+        .bubble { background: var(--grad-soft); border: 1px solid var(--border); border-radius: 20px 20px 20px 6px; padding: 14px 16px; font-size: 14px; line-height: 1.55; color: var(--text); white-space: pre-wrap; word-break: break-word; }
         .bubble i { color: var(--muted); }
 
         /* ЭКРАНЫ: спасибо / уже оставлен */
-        .screen {
-            position: fixed; inset: 0; z-index: 1500; background: var(--bg);
-            display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center;
-            padding: calc(32px + var(--safe-top)) 28px calc(32px + var(--safe-bottom)); box-sizing: border-box;
-        }
+        .screen { position: fixed; inset: 0; z-index: 1500; background: var(--bg); display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: calc(32px + var(--safe-top)) 28px calc(32px + var(--safe-bottom)); }
         .screen.show { display: flex; animation: fadeInUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-        .screen-icon { width: 96px; height: 96px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 42px; margin-bottom: 24px; background: rgba(255,149,0,0.14); color: var(--star-active); }
+        .screen-icon { width: 92px; height: 92px; border-radius: 30px; display: flex; align-items: center; justify-content: center; font-size: 40px; margin-bottom: 24px; background: var(--grad); color: #fff; box-shadow: var(--shadow-strong); }
         .screen.show .screen-icon { animation: pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); }
-        @keyframes pop { 0% { transform: scale(0.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
-        .screen h2 { font-size: 26px; font-weight: 800; margin: 0 0 10px; letter-spacing: -0.03em; }
+        @keyframes pop { 0% { transform: scale(0.4) rotate(-10deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+        .screen h2 { font-size: 27px; font-weight: 900; margin: 0 0 10px; letter-spacing: -0.02em; }
         .screen p { color: var(--muted); font-size: 15px; margin: 0 0 32px; line-height: 1.45; max-width: 320px; }
-        .screen-btn { background: var(--accent); color: var(--bg); border: none; padding: 16px 28px; border-radius: 16px; font: 700 16px 'Inter', sans-serif; cursor: pointer; min-width: 200px; }
+        .screen-btn { background: var(--grad); color: #fff; border: none; padding: 16px 28px; border-radius: 16px; font-size: 16px; font-weight: 800; cursor: pointer; min-width: 220px; box-shadow: var(--shadow-strong); }
         .screen-btn:active { transform: scale(0.96); }
 
+        /* Арт на весь экран */
+        .image-modal { display: none; position: fixed; z-index: 1600; inset: 0; background: rgba(18, 12, 28, 0.92); align-items: center; justify-content: center; }
+        .image-modal.show { display: flex; }
+        .image-modal img { max-width: 94%; max-height: 86vh; border-radius: 20px; object-fit: contain; }
+
+        .star:focus-visible, .tip-card:focus-visible, .lang-fab:focus-visible, button:focus-visible, .switch input:focus-visible + .slider {
+            outline: 3px solid var(--pink); outline-offset: 3px; border-radius: 12px;
+        }
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
-            .fade-in-up, .bounce-in { opacity: 1; transform: none; }
+            .fade-in-up { opacity: 1; transform: none; }
         }
     </style>
 </head>
 <body class="loading">
 
-    <!-- ПЛАВАЮЩАЯ КНОПКА (FAB) ЯЗЫКА -->
     <button type="button" id="lang-fab" class="lang-fab fade-in-up" onclick="toggleLang()" data-i18n-aria="web_lang_aria" aria-label="Сменить язык">
         <i class="fa-solid fa-globe" aria-hidden="true"></i>
         <span class="lang-text" id="current-lang">RU</span>
     </button>
 
+    <!-- Шапка: готовый арт клиента (грузится из /api/review/art) -->
+    <div class="art no-art fade-in-up" id="art">
+        <i class="fa-solid fa-trophy art-icon" aria-hidden="true"></i>
+        <img id="art-img" alt="">
+        <span class="art-badge" id="art-badge"></span>
+    </div>
+
     <div class="card fade-in-up delay-1">
-        <div class="confetti-icon bounce-in" aria-hidden="true"><i class="fa-solid fa-trophy"></i></div>
         <h1 data-i18n="review_title">Арт готов!</h1>
         <p class="subtitle" id="review-subtitle" data-i18n="review_subtitle">Вам понравился результат?<br>Оцените мою работу.</p>
 
@@ -246,19 +172,29 @@
         <textarea id="review-text" maxlength="1000" aria-label="Отзыв" data-i18n-aria="review_text_aria" data-i18n-ph="review_ph" placeholder="Расскажите о ваших впечатлениях... (необязательно)"></textarea>
         <div class="text-counter" id="text-counter" aria-live="polite">0 / 1000</div>
 
-        <!-- БЛОК АНОНИМНОСТИ -->
-        <div class="anonymous-card fade-in-up delay-2" id="anon-wrapper">
-            <div class="anonymous-info">
-                <div class="anonymous-icon" aria-hidden="true"><i class="fa-solid fa-user-secret"></i></div>
-                <div class="anonymous-text">
-                    <label for="is-anonymous" class="anonymous-title" data-i18n="review_anon_title">Анонимный отзыв</label>
-                    <div class="anonymous-desc" id="anon-desc" data-i18n="review_anon_desc">Скрыть имя в публичном канале</div>
-                </div>
-            </div>
+        <div class="anonymous-card" id="anon-wrapper">
+            <span class="anonymous-icon" aria-hidden="true"><i class="fa-solid fa-user-secret"></i></span>
+            <span class="anonymous-text">
+                <label for="is-anonymous" class="anonymous-title" data-i18n="review_anon_title">Анонимный отзыв</label>
+                <span class="anonymous-desc" id="anon-desc" data-i18n="review_anon_desc">Скрыть имя в публичном канале</span>
+            </span>
             <label class="switch">
                 <input type="checkbox" id="is-anonymous" aria-describedby="anon-desc">
                 <span class="slider"></span>
             </label>
+        </div>
+
+        <div class="tips-section">
+            <h3 id="tips-title" data-i18n="review_tip_title">Чаевые художнице</h3>
+            <div class="tips-grid" role="radiogroup" aria-labelledby="tips-title">
+                <div class="tip-card" data-amount="50" role="radio" aria-checked="false" tabindex="0"><span class="amount">50</span><span class="unit">⭐️ Stars</span></div>
+                <div class="tip-card" data-amount="100" role="radio" aria-checked="false" tabindex="0"><span class="amount">100</span><span class="unit">⭐️ Stars</span></div>
+                <div class="tip-card" data-amount="250" role="radio" aria-checked="false" tabindex="0"><span class="amount">250</span><span class="unit">⭐️ Stars</span></div>
+            </div>
+            <div class="custom-tip">
+                <span class="icon" aria-hidden="true"><i class="fa-solid fa-star"></i></span>
+                <input type="number" id="custom-tip-input" min="1" max="10000" inputmode="numeric" data-i18n-aria="review_custom_tip" aria-label="Другая сумма" data-i18n-ph="review_custom_tip" placeholder="Другая сумма...">
+            </div>
         </div>
 
         <!-- Так отзыв появится в канале (обновляется по мере ввода) -->
@@ -266,30 +202,9 @@
             <div class="preview-title" data-i18n="review_preview_title">Так отзыв появится в канале</div>
             <div class="bubble" id="preview-bubble"></div>
         </div>
-
-        <div class="tips-section fade-in-up delay-2">
-            <h3 id="tips-title" data-i18n="review_tip_title">Оставить чаевые</h3>
-            <div class="tips-grid" role="radiogroup" aria-labelledby="tips-title">
-                <div class="tip-card" data-amount="50" role="radio" aria-checked="false" tabindex="0">
-                    <i class="fa-solid fa-star card-bg-icon" aria-hidden="true"></i>
-                    <span class="amount">50</span>
-                </div>
-                <div class="tip-card" data-amount="100" role="radio" aria-checked="false" tabindex="0">
-                    <i class="fa-solid fa-star card-bg-icon" aria-hidden="true"></i>
-                    <span class="amount">100</span>
-                </div>
-                <div class="tip-card" data-amount="250" role="radio" aria-checked="false" tabindex="0">
-                    <i class="fa-solid fa-star card-bg-icon" aria-hidden="true"></i>
-                    <span class="amount">250</span>
-                </div>
-            </div>
-
-            <div class="custom-tip">
-                <span class="icon" aria-hidden="true"><i class="fa-solid fa-star"></i></span>
-                <input type="number" id="custom-tip-input" min="1" max="10000" inputmode="numeric" data-i18n-aria="review_custom_tip" aria-label="Другая сумма" data-i18n-ph="review_custom_tip" placeholder="Другая сумма...">
-            </div>
-        </div>
     </div>
+
+    <div class="image-modal" id="art-modal" role="dialog" aria-modal="true"><img id="art-modal-img" alt=""></div>
 
     <!-- СПАСИБО -->
     <div class="screen" id="thanks-screen" role="status">
@@ -330,10 +245,10 @@
         function applyTheme() {
             if (tg.colorScheme === 'dark') {
                 document.body.classList.add('dark-theme');
-                tg.setHeaderColor('#000000'); tg.setBackgroundColor('#000000');
+                tg.setHeaderColor('#120E1A'); tg.setBackgroundColor('#120E1A');
             } else {
                 document.body.classList.remove('dark-theme');
-                tg.setHeaderColor('#F7F7F9'); tg.setBackgroundColor('#F7F7F9');
+                tg.setHeaderColor('#FBF8FF'); tg.setBackgroundColor('#FBF8FF');
             }
             updateMainButton();
         }
@@ -398,9 +313,37 @@
                 });
                 if (!res.ok) return;
                 const data = await res.json();
-                if (data.reviewed) showScreen('done-screen');
+                if (data.reviewed) return showScreen('done-screen');
+                if (data.orderId) document.getElementById('art-badge').textContent = t('review_art_badge', '✦ Ваш арт · #{id}', { id: data.orderId });
+                if (data.hasArt) loadArt();
             } catch { /* не критично: сервер всё равно не примет второй отзыв */ }
         }
+
+        // Готовый арт в шапке. Не загрузился — остаётся градиент с кубком
+        async function loadArt() {
+            try {
+                const res = await fetch('/api/review/art', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ orderId, initData: tg.initData })
+                });
+                if (!res.ok) return;
+                const url = URL.createObjectURL(await res.blob());
+                const img = document.getElementById('art-img');
+                img.onload = () => {
+                    img.classList.add('loaded');
+                    const art = document.getElementById('art');
+                    art.classList.remove('no-art');
+                    art.classList.add('has-art');
+                };
+                img.src = url;
+                img.onclick = () => {
+                    document.getElementById('art-modal-img').src = url;
+                    document.getElementById('art-modal').classList.add('show');
+                    tg.HapticFeedback.impactOccurred('light');
+                };
+            } catch { /* шапка без арта — не страшно */ }
+        }
+        document.getElementById('art-modal').addEventListener('click', () => document.getElementById('art-modal').classList.remove('show'));
 
         function showScreen(id) {
             finished = true;
@@ -427,8 +370,8 @@
             if (!sending) tg.MainButton.setText(btnText);
 
             const isDark = document.body.classList.contains('dark-theme');
-            tg.MainButton.color = isDark ? '#FFFFFF' : '#000000';
-            tg.MainButton.textColor = isDark ? '#000000' : '#FFFFFF';
+            tg.MainButton.color = isDark ? '#B79CF0' : '#9B7BD8';
+            tg.MainButton.textColor = isDark ? '#120E1A' : '#FFFFFF';
             if (!tg.MainButton.isVisible) tg.MainButton.show();
         }
 
@@ -486,7 +429,6 @@
         document.getElementById('is-anonymous').addEventListener('change', () => {
             tg.HapticFeedback.impactOccurred('medium');
             const on = document.getElementById('is-anonymous').checked;
-            document.querySelector('.anonymous-icon').style.color = on ? 'var(--star-active)' : 'var(--muted)';
             document.getElementById('anon-wrapper').classList.toggle('active', on);
             updatePreview();
         });
