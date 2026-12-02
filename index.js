@@ -6,6 +6,7 @@ const dotenv = require('dotenv');
 // всегда long polling, бэкапы — только если явно задан BACKUP_CHANNEL_ID в .env.dev
 const IS_DEV = process.argv.includes('--dev');
 loadEnv();
+validateEnv();
 
 function loadEnv() {
     if (!IS_DEV) {
@@ -35,13 +36,42 @@ function loadEnv() {
     }
 }
 
+// Понятная ошибка при старте вместо падения где-то в глубине при первом заказе
+function validateEnv() {
+    const errors = [];
+    const env = process.env;
+    if (!env.BOT_TOKEN || !/^\d+:[\w-]+$/.test(env.BOT_TOKEN)) errors.push('BOT_TOKEN — токен от @BotFather вида 123456:ABC…');
+    if (!env.MONGO_URI || !/^mongodb(\+srv)?:\/\//.test(env.MONGO_URI)) errors.push('MONGO_URI — строка подключения mongodb:// или mongodb+srv://');
+    if (!env.ADMIN_ID || !/^\d+$/.test(env.ADMIN_ID)) errors.push('ADMIN_ID — числовой Telegram ID художницы');
+    if (!env.WEBAPP_URL || !/^https:\/\//.test(env.WEBAPP_URL)) errors.push('WEBAPP_URL — адрес Mini App, обязательно https://');
+    if (env.PORT && !/^\d+$/.test(env.PORT)) errors.push('PORT — число');
+
+    if (errors.length) {
+        console.error(`❌ Не хватает или неверно заданы переменные окружения (${IS_DEV ? '.env.dev' : '.env'}):\n` +
+            errors.map(e => '   • ' + e).join('\n'));
+        process.exit(1);
+    }
+
+    const optional = {
+        REVIEWS_CHANNEL_ID: 'отзывы не будут публиковаться в канал',
+        SIGHTENGINE_USER: 'референсы не проверяются NSFW-фильтром',
+        SIGHTENGINE_SECRET: 'референсы не проверяются NSFW-фильтром'
+    };
+    for (const [key, effect] of Object.entries(optional)) {
+        if (!env[key]) console.warn(`⚠️  ${key} не задан — ${effect}`);
+    }
+}
+
 const mongoose = require('mongoose');
 const bot = require('./bot');
 const createServer = require('./server');
 const { startAutoBackups } = require('./backupService');
 const { startPaymentExpiryJob } = require('./queueService');
+const { startMaintenanceJobs } = require('./maintenanceService');
+const { setAlertBot, reportError } = require('./alertService');
 
 const PORT = Number(process.env.PORT) || 3000;
+setAlertBot(bot);
 
 if (IS_DEV) {
     console.log('🧪 DEV-режим: настройки из .env.dev, long polling' +
@@ -53,10 +83,19 @@ mongoose.connect(process.env.MONGO_URI)
         console.log('✅ База данных MongoDB подключена');
         startAutoBackups(bot);
         startPaymentExpiryJob(bot);
+        startMaintenanceJobs();
     })
-    .catch(err => console.error('❌ Ошибка подключения к БД:', err));
+    .catch(err => reportError('MongoDB connect', err));
+
+// Пропала связь с базой после старта — художница узнает сразу (mongoose переподключается сам)
+mongoose.connection.on('disconnected', () => {
+    if (!shuttingDown) reportError('MongoDB', new Error('Соединение с базой потеряно, mongoose пытается переподключиться'));
+});
 
 const app = createServer(bot);
+let server;
+let pollingStarted = false;
+let shuttingDown = false;
 
 // В dev всегда polling: webhook требует публичный HTTPS-домен
 if (process.env.WEBHOOK_DOMAIN && !IS_DEV) {
@@ -64,31 +103,47 @@ if (process.env.WEBHOOK_DOMAIN && !IS_DEV) {
 
     app.use(bot.webhookCallback(webhookPath));
 
-    app.listen(PORT, async () => {
+    server = app.listen(PORT, async () => {
         console.log(`✅ Веб-сервер запущен на порту ${PORT}`);
         try {
             await bot.telegram.setWebhook(`${process.env.WEBHOOK_DOMAIN}${webhookPath}`);
             console.log(`🚀 Бот работает в режиме WEBHOOKS`);
         } catch (e) {
-            console.error('❌ Не удалось установить webhook:', e.message);
+            reportError('setWebhook', e);
         }
     });
 } else {
-    app.listen(PORT, () => {
+    server = app.listen(PORT, () => {
         console.log(`✅ Веб-сервер запущен на порту ${PORT}`);
 
         // В Telegraf 4.16 промис launch() резолвится только при остановке бота,
         // поэтому «запущен» логируем в колбэке onLaunch
+        pollingStarted = true;
         bot.launch(() => console.log('🤖 Бот успешно запущен (long polling)'))
-            .catch(e => console.error('❌ Бот остановился с ошибкой:', e.message));
+            .catch(e => reportError('bot.launch', e));
     });
 }
 
 // Страховка: незаawait'енный промис (например ctx.answerCbQuery() на протухшую кнопку)
 // без этого обработчика роняет весь процесс в Node 15+
 process.on('unhandledRejection', (reason) => {
-    console.error('[unhandledRejection]', reason?.description || reason?.message || reason);
+    reportError('unhandledRejection', reason);
 });
 
-process.once('SIGINT', () => bot.stop('SIGINT'));
-process.once('SIGTERM', () => bot.stop('SIGTERM'));
+// Корректное завершение (pm2 restart / Ctrl+C): перестать принимать апдейты и запросы,
+// дождаться текущих, закрыть базу. Если что-то зависло — выходим принудительно через 10 с.
+async function shutdown(signal) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`⏹  Получен ${signal}, останавливаюсь…`);
+    setTimeout(() => process.exit(1), 10000).unref();
+
+    try { if (pollingStarted) bot.stop(signal); } catch { /* бот уже остановлен */ }
+    await new Promise(resolve => (server ? server.close(() => resolve()) : resolve()));
+    await mongoose.disconnect().catch(() => {});
+    console.log('👋 Остановлен');
+    process.exit(0);
+}
+
+process.once('SIGINT', () => shutdown('SIGINT'));
+process.once('SIGTERM', () => shutdown('SIGTERM'));

@@ -3,6 +3,7 @@ const BannedUser = require('./models/BannedUser');
 const Settings = require('./models/Settings');
 const PriceConfig = require('./models/PriceConfig');
 const User = require('./models/User');
+const { reportError } = require('./alertService');
 
 const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;   // как часто делать бэкап
 const CHECK_INTERVAL_MS = 60 * 60 * 1000;         // как часто проверять, не пора ли
@@ -44,7 +45,7 @@ async function runBackup(bot) {
         console.log(`✅ Облачный бекап успешно отправлен в Telegram (${dateStr})`);
         return true;
     } catch (error) {
-        console.error('❌ Ошибка при создании облачного бекапа:', error.message);
+        reportError('Бэкап', error);
         return false;
     }
 }
@@ -65,7 +66,7 @@ async function backupIfDue(bot) {
             await Settings.findOneAndUpdate({ key: LAST_BACKUP_KEY }, { value: new Date() }, { upsert: true });
         }
     } catch (error) {
-        console.error('❌ Ошибка планировщика бекапов:', error.message);
+        reportError('Планировщик бэкапов', error);
     } finally {
         backupInProgress = false;
     }

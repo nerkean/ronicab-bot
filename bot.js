@@ -5,7 +5,7 @@ const Order = require('./models/Order');
 const BannedUser = require('./models/BannedUser');
 const User = require('./models/User');
 const { LANGS, LANG_NAMES, detectLang, normalizeLang, makeT, allTranslations, getUserT, getUserLang, escapeHtml } = require('./i18n');
-const { getSettings, getSetting } = require('./settingsService');
+const { getSettings, getSetting, updateSettings } = require('./settingsService');
 const { getPublicPrices } = require('./priceService');
 const {
     withQueueLock, countActiveOrders, paymentDeadlineFromNow, buildPaymentRequest, notifyWaitlistMovement,
@@ -15,6 +15,9 @@ const {
     CHAT_STATUSES, shortId, messageKind, relayMessage, rememberAdminMessages, findOrderByAdminMessage,
     setActiveChat, getActiveChat, adminReplyKeyboard, adminHeader, sendAdminOrderMessage, markDelivered
 } = require('./chatService');
+const ChatMessage = require('./models/ChatMessage');
+const { isCommissionsOpen, notifyOpenSubscribers } = require('./commissionsService');
+const { reportError } = require('./alertService');
 
 const bot = new Telegraf(process.env.BOT_TOKEN);
 
@@ -208,12 +211,15 @@ uploadArtScene.on('photo', async (ctx) => {
 });
 
 // Клавиатура художницы для заказа в работе: скетч → переписка → готовый арт
-function workKeyboard(orderId) {
-    return Markup.inlineKeyboard([
+// paidWithStars — добавить кнопку возврата звёзд
+function workKeyboard(orderId, { paidWithStars = false } = {}) {
+    const rows = [
         [Markup.button.callback('✏️ Отправить скетч', `sketch_upload_${orderId}`)],
         [Markup.button.callback('💬 Написать клиенту', `chat_reply_${orderId}`)],
         [Markup.button.callback('🏁 Арт готов!', `finish_${orderId}`)]
-    ]);
+    ];
+    if (paidWithStars) rows.push([Markup.button.callback('↩️ Вернуть звёзды', `refund_ask_${orderId}`)]);
+    return Markup.inlineKeyboard(rows);
 }
 
 // Текст «сколько бесплатных правок осталось» для подписи к скетчу
@@ -740,7 +746,7 @@ bot.on('successful_payment', async (ctx) => {
         // 'expired' тоже принимаем: заказ мог протухнуть в те секунды, пока клиент платил — деньги уже списаны
         const order = mongoose.isValidObjectId(orderId) ? await Order.findOneAndUpdate(
             { _id: orderId, userId: ctx.from.id, status: { $in: ['awaiting_payment', 'expired'] } },
-            { status: 'accepted', paymentMethod: 'STARS' }
+            { status: 'accepted', paymentMethod: 'STARS', starsChargeId: payment.telegram_payment_charge_id }
         ) : null;
 
         if (!order) {
@@ -754,7 +760,7 @@ bot.on('successful_payment', async (ctx) => {
         await setActiveChat(order.userId, order.id);
         await ctx.reply(ctx.t('stars_success'));
         await bot.telegram.sendMessage(process.env.ADMIN_ID, `⭐️ <b>ОПЛАТА ЗВЕЗДАМИ!</b>\nЗаказ #${order.id.slice(-6)} (${escapeHtml(order.username)}) автоматически подтвержден (${amt} XTR). Арт в работе.`,
-            { parse_mode: 'HTML', ...workKeyboard(order.id) }
+            { parse_mode: 'HTML', ...workKeyboard(order.id, { paidWithStars: true }) }
         );
     }
 });
@@ -912,9 +918,124 @@ bot.on('message', async (ctx, next) => {
     return isAdmin(ctx) ? relayFromAdmin(ctx) : relayFromClient(ctx);
 });
 
+// ==========================================
+// ВОЗВРАТ ЗВЁЗД (Telegram Stars)
+// ==========================================
+// Возвращать можно заказ в работе или завершённый, оплаченный звёздами, у которого сохранён ID платежа
+const REFUNDABLE_STATUSES = ['accepted', 'completed'];
+
+bot.action(/^refund_ask_(.+)$/, adminOnly(async (ctx) => {
+    const order = mongoose.isValidObjectId(ctx.match[1]) ? await Order.findById(ctx.match[1]) : null;
+    if (!order || order.paymentMethod !== 'STARS' || !order.starsChargeId || !REFUNDABLE_STATUSES.includes(order.status)) {
+        return ctx.answerCbQuery('Возврат недоступен: заказ не оплачен звёздами или уже закрыт', { show_alert: true });
+    }
+    ctx.answerCbQuery().catch(() => {});
+    await ctx.reply(
+        `⚠️ Вернуть <b>${order.priceStars} ⭐️</b> клиенту ${escapeHtml(order.username)} и отменить заказ #${shortId(order)}?`,
+        { parse_mode: 'HTML', ...Markup.inlineKeyboard([
+            [Markup.button.callback('✅ Да, вернуть звёзды', `refund_yes_${order.id}`)],
+            [Markup.button.callback('Отмена', 'refund_no')]
+        ]) });
+}));
+
+bot.action('refund_no', adminOnly(async (ctx) => {
+    ctx.answerCbQuery().catch(() => {});
+    await editMessageSafe(ctx, '\n\n<b>[ ВОЗВРАТ ОТМЕНЁН ]</b>');
+}));
+
+bot.action(/^refund_yes_(.+)$/, adminOnly(async (ctx) => {
+    if (!mongoose.isValidObjectId(ctx.match[1])) return ctx.answerCbQuery();
+    // Сначала атомарно помечаем заказ, чтобы двойное нажатие не вызвало два возврата
+    const before = await Order.findOneAndUpdate(
+        { _id: ctx.match[1], status: { $in: REFUNDABLE_STATUSES }, paymentMethod: 'STARS', starsChargeId: { $ne: null } },
+        { status: 'refunded' }
+    );
+    if (!before) return ctx.answerCbQuery('Заказ уже обработан', { show_alert: true });
+    ctx.answerCbQuery().catch(() => {});
+
+    try {
+        await ctx.telegram.callApi('refundStarPayment', { user_id: before.userId, telegram_payment_charge_id: before.starsChargeId });
+    } catch (e) {
+        // Telegram отказал — возвращаем заказ в прежний статус
+        await Order.updateOne({ _id: before._id, status: 'refunded' }, { status: before.status });
+        console.error(`[Возврат Stars] Заказ ${before.id}:`, e.description || e.message);
+        return ctx.reply(`❌ Telegram не принял возврат: ${escapeHtml(e.description || e.message)}\nЗаказ остался в статусе «${escapeHtml(before.status)}».`, { parse_mode: 'HTML' });
+    }
+
+    await editMessageSafe(ctx, '\n\n<b>[ ЗВЁЗДЫ ВОЗВРАЩЕНЫ ↩️ ]</b>');
+    try {
+        const tClient = await getUserT(before.userId);
+        await bot.telegram.sendMessage(before.userId, tClient('order_refunded', { orderId: shortId(before), stars: before.priceStars }), { parse_mode: 'HTML' });
+    } catch (e) {
+        console.error(`[Возврат Stars] Не удалось уведомить клиента ${before.userId}:`, e.message);
+    }
+    // Заказ был в работе — освободился слот
+    if (before.status === 'accepted') await notifyWaitlistMovement(bot);
+}));
+
+// ==========================================
+// ПРИЁМ ЗАКАЗОВ: /open и /close
+// ==========================================
+bot.command('close', async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    await updateSettings({ commissions_open: false });
+    await ctx.reply('🔒 Приём заказов закрыт. Форма показывает «сейчас не принимаю» и предлагает подписаться на открытие. Открыть: /open');
+});
+
+bot.command('open', async (ctx) => {
+    if (!isAdmin(ctx)) return;
+    const wasOpen = await isCommissionsOpen();
+    await updateSettings({ commissions_open: true });
+    if (wasOpen) return ctx.reply('Приём заказов и так открыт ✅');
+    await ctx.reply('🔓 Приём заказов открыт! Отправляю уведомления подписавшимся…');
+    const sent = await notifyOpenSubscribers(bot);
+    await ctx.reply(`✅ Уведомлено: ${sent}`);
+});
+
+// ==========================================
+// УДАЛЕНИЕ ДАННЫХ ПО ЗАПРОСУ (обещано в политике конфиденциальности)
+// ==========================================
+bot.command('delete_my_data', async (ctx) => {
+    if (await Order.exists({ userId: ctx.from.id, status: { $in: CHAT_STATUSES } })) {
+        return ctx.reply(ctx.t('delete_data_active'));
+    }
+    const count = await Order.countDocuments({ userId: ctx.from.id });
+    await ctx.reply(ctx.t('delete_data_confirm', { count }), { parse_mode: 'HTML', ...Markup.inlineKeyboard([
+        [Markup.button.callback(ctx.t('btn_delete_data_yes'), 'deldata_yes')],
+        [Markup.button.callback(ctx.t('cancel'), 'deldata_no')]
+    ]) });
+});
+
+bot.action('deldata_no', async (ctx) => {
+    ctx.answerCbQuery().catch(() => {});
+    await ctx.editMessageReplyMarkup({ inline_keyboard: [] }).catch(() => {});
+    await ctx.reply(ctx.t('cancelled'));
+});
+
+bot.action('deldata_yes', async (ctx) => {
+    ctx.answerCbQuery().catch(() => {});
+    await ctx.editMessageReplyMarkup({ inline_keyboard: [] }).catch(() => {});
+    const userId = ctx.from.id;
+    // Пока клиент думал, мог появиться активный заказ — тогда ничего не удаляем
+    if (await Order.exists({ userId, status: { $in: CHAT_STATUSES } })) return ctx.reply(ctx.t('delete_data_active'));
+
+    const orders = await Order.find({ userId }).select('_id username').lean();
+    const orderIds = orders.map(o => String(o._id));
+    await Order.deleteMany({ userId, status: { $nin: CHAT_STATUSES } });
+    await ChatMessage.deleteMany({ orderId: { $in: orderIds } });
+    await SessionModel.deleteMany({ key: new RegExp(`^${userId}:`) });
+    await User.deleteOne({ userId });
+    // Бан (если есть) не снимаем: иначе удаление данных стало бы способом обойти блокировку
+
+    await ctx.reply(ctx.t('delete_data_done', { count: orders.length }));
+    const name = ctx.from.username ? '@' + ctx.from.username : (orders[0]?.username || String(userId));
+    await bot.telegram.sendMessage(process.env.ADMIN_ID,
+        `🗑 Клиент ${escapeHtml(name)} удалил свои данные (заказов: ${orders.length}).`, { parse_mode: 'HTML' }).catch(() => {});
+});
+
 // Глобальный обработчик: ошибка в одном хендлере не должна ронять бота
 bot.catch((err, ctx) => {
-    console.error(`[BOT ERROR] update ${ctx.updateType} от ${ctx.from?.id}:`, err);
+    reportError(`bot ${ctx.updateType} от ${ctx.from?.id}`, err);
     if (ctx.callbackQuery) ctx.answerCbQuery('⚠️ Ошибка, попробуйте ещё раз').catch(() => {});
 });
 

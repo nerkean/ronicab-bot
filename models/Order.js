@@ -18,6 +18,8 @@ const orderSchema = new mongoose.Schema({
     priceUsdt: Number,
     priceStars: Number,
     paymentMethod: String,
+    // ID платежа Telegram Stars — нужен для возврата звёзд (refundStarPayment)
+    starsChargeId: { type: String, default: null },
     // До какого момента ждём оплату (ставится при переходе в awaiting_payment)
     paymentDeadline: { type: Date, default: null },
     // Когда клиент прислал чек (пока админ проверяет — заказ не протухает)

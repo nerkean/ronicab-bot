@@ -414,7 +414,8 @@
             'completed': { text: 'Завершен', icon: 'fa-check', class: 'completed' },
             'declined': { text: 'Отклонен', icon: 'fa-xmark', class: 'declined' },
             'cancelled_by_client': { text: 'Отменен', icon: 'fa-user-xmark', class: 'declined' },
-            'expired': { text: 'Не оплачен', icon: 'fa-hourglass-end', class: 'declined' }
+            'expired': { text: 'Не оплачен', icon: 'fa-hourglass-end', class: 'declined' },
+            'refunded': { text: 'Возврат Stars', icon: 'fa-rotate-left', class: 'declined' }
         };
 
         function switchTab(tabId, title, element) {
@@ -793,6 +794,8 @@
         const SKETCH_STATUS = { sent: '📨 Отправлен, ждём ответа', revision_requested: '✏️ Клиент просит правки', approved: '✅ Утверждён' };
         const SETTINGS_SECTIONS = [
             { icon: 'fa-sliders', title: 'Очередь и оплата', fields: [
+                { source: 'settings', key: 'commissions_open', label: 'Приём заказов открыт', type: 'checkbox',
+                  hint: 'Выключено — форма показывает «сейчас не принимаю» и предлагает подписаться. При включении подписчикам уйдёт уведомление. То же: /open и /close в боте' },
                 { source: 'settings', key: 'max_slots', label: 'Слотов одновременно', type: 'number', step: 1,
                   hint: 'Сверх лимита заказы попадают в лист ожидания' },
                 { source: 'settings', key: 'payment_timeout_hours', label: 'Часов на оплату', type: 'number', step: 1,
@@ -848,8 +851,10 @@
                             ${section.fields.map(f => `
                                 <div class="field">
                                     <label for="${fieldId(f)}">${esc(f.label)}</label>
-                                    <input id="${fieldId(f)}" type="${f.type}" ${f.step ? `step="${f.step}" inputmode="decimal"` : ''}
-                                           value="${esc(res[f.source][f.key] ?? '')}">
+                                    ${f.type === 'checkbox'
+                                        ? `<input id="${fieldId(f)}" type="checkbox" style="width:24px;height:24px;" ${res[f.source][f.key] ? 'checked' : ''}>`
+                                        : `<input id="${fieldId(f)}" type="${f.type}" ${f.step ? `step="${f.step}" inputmode="decimal"` : ''}
+                                           value="${esc(res[f.source][f.key] ?? '')}">`}
                                     ${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ''}
                                 </div>`).join('')}
                         </div>
@@ -866,7 +871,8 @@
                 for (const f of section.fields) {
                     const input = document.getElementById(fieldId(f));
                     if (!input) return;
-                    payload[f.source][f.key] = f.type === 'number' ? Number(input.value.replace(',', '.')) : input.value.trim();
+                    payload[f.source][f.key] = f.type === 'checkbox' ? input.checked
+                        : f.type === 'number' ? Number(input.value.replace(',', '.')) : input.value.trim();
                 }
             }
             const btn = document.getElementById('save-settings-btn');

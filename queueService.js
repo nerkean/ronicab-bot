@@ -3,6 +3,7 @@ const { Markup } = require('telegraf');
 const Order = require('./models/Order');
 const { getUserT, escapeHtml } = require('./i18n');
 const { getSetting } = require('./settingsService');
+const { reportError } = require('./alertService');
 
 // Статусы, которые занимают слот
 const ACTIVE_STATUSES = ['accepted', 'awaiting_payment'];
@@ -155,8 +156,8 @@ async function declineUnpaidOrdersOf(bot, userId) {
 
 function startPaymentExpiryJob(bot) {
     const run = async () => {
-        await remindUnpaidOrders(bot).catch(e => console.error('[Напоминание об оплате] Ошибка:', e));
-        await expireUnpaidOrders(bot).catch(e => console.error('[Таймаут оплаты] Ошибка:', e));
+        await remindUnpaidOrders(bot).catch(e => reportError('Напоминание об оплате', e));
+        await expireUnpaidOrders(bot).catch(e => reportError('Таймаут оплаты', e));
     };
     run();
     setInterval(run, EXPIRY_CHECK_INTERVAL_MS);

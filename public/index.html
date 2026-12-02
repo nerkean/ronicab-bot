@@ -209,6 +209,12 @@
     <h1 class="fade-in-up" data-i18n="web_title">Оформление заказа</h1>
     <p class="subtitle fade-in-up delay-1" data-i18n="web_subtitle">Заполни данную форму, и я сразу покажу цену</p>
 
+    <!-- Показывается, когда художница закрыла приём заказов (настройка commissions_open) -->
+    <div id="closed-banner" style="display:none; background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 24px;">
+        <div style="font-weight: 700; margin-bottom: 6px;" data-i18n="web_closed_title">🔒 Приём заказов временно закрыт</div>
+        <div style="color: var(--muted); font-size: 14px;" data-i18n="web_closed_text">Художница сейчас не берёт новые заказы.</div>
+    </div>
+
     <div class="form-group fade-in-up delay-1">
         <label class="main-label" data-i18n="web_portfolio_title">Примеры работ</label>
         <div class="portfolio-slider">
@@ -403,6 +409,7 @@
         };
 
         // Прайс приходит с сервера (/api/prices). Здесь — запасные значения на случай, если запрос не удался.
+        let commissionsOpen = true; // из /api/prices: false — приём заказов закрыт
         let PRICES = { urgentMultiplier: 1.5, rates: { uahToUsdt: 41.5, starToUah: 0.90 } };
         const urgentPct = () => Math.round((PRICES.urgentMultiplier - 1) * 100);
         // Подстановка {urgent} в тексты локали
@@ -414,6 +421,8 @@
                 const res = await fetch('/api/prices');
                 if (!res.ok) throw new Error('HTTP ' + res.status);
                 PRICES = await res.json();
+                commissionsOpen = PRICES.commissionsOpen !== false;
+                document.getElementById('closed-banner').style.display = commissionsOpen ? 'none' : 'block';
                 const sections = { format: 'formats', color: 'colors', characters: 'characters', background: 'backgrounds' };
                 for (const [category, key] of Object.entries(sections)) {
                     document.querySelectorAll(`.card-group[data-category="${category}"] .card-option`).forEach(card => {
@@ -625,8 +634,12 @@
             document.getElementById('price-container').classList.toggle('urgent', isUrgent);
 
             const isDark = document.body.classList.contains('dark-theme');
-            const btnText = langDict['web_submit'] || 'Отправить заявку';
-            tg.MainButton.setText(`${btnText} • ${finalUah} UAH`);
+            if (commissionsOpen) {
+                const btnText = langDict['web_submit'] || 'Отправить заявку';
+                tg.MainButton.setText(`${btnText} • ${finalUah} UAH`);
+            } else {
+                tg.MainButton.setText(langDict['web_notify_btn'] || '🔔 Уведомить меня');
+            }
             tg.MainButton.color = isDark ? '#FFFFFF' : '#000000';
             tg.MainButton.textColor = isDark ? '#000000' : '#FFFFFF';
             
@@ -635,7 +648,7 @@
             }
         }
 
-        tg.MainButton.onClick(submitOrder);
+        tg.MainButton.onClick(() => (commissionsOpen ? submitOrder() : subscribeToOpening()));
         // Сначала прайс (от него зависят тексты с процентом срочности), потом язык
         loadPrices().then(() => loadLanguage());
 
@@ -688,6 +701,27 @@
             };
             reader.readAsDataURL(file);
         });
+
+        // Приём заказов закрыт: вместо заявки — подписка на уведомление об открытии
+        async function subscribeToOpening() {
+            if (!tg.initData) return tg.showAlert("Пожалуйста, откройте форму внутри Telegram.");
+            tg.MainButton.showProgress();
+            try {
+                const res = await fetch('/api/notify-open', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ initData: tg.initData })
+                });
+                if (!res.ok) throw new Error(await res.text());
+                tg.HapticFeedback.notificationOccurred('success');
+                tg.showAlert(langDict['web_notify_ok'] || 'Готово!', () => tg.close());
+            } catch (error) {
+                tg.HapticFeedback.notificationOccurred('error');
+                tg.showAlert(langDict['web_error'] || "Системная ошибка");
+            } finally {
+                tg.MainButton.hideProgress();
+            }
+        }
 
         async function submitOrder() {
             tg.MainButton.showProgress();

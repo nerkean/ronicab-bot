@@ -3,6 +3,7 @@
 const Settings = require('./models/Settings');
 
 const SETTINGS_SCHEMA = {
+    commissions_open:      { type: 'bool', default: true },                // принимаются ли новые заказы
     max_slots:             { type: 'int', min: 1, max: 50, default: 3 },
     payment_timeout_hours: { type: 'int', min: 1, max: 720, default: 48 },
     free_revisions:        { type: 'int', min: 0, max: 10, default: 3 },   // бесплатных правок скетча
@@ -18,6 +19,12 @@ const SETTINGS_SCHEMA = {
 function normalizeValue(key, raw) {
     const spec = SETTINGS_SCHEMA[key];
     if (!spec) throw new Error(`Неизвестная настройка ${key}`);
+
+    if (spec.type === 'bool') {
+        if (raw === true || raw === 'true') return true;
+        if (raw === false || raw === 'false') return false;
+        throw new Error(`${key}: нужно true или false`);
+    }
 
     if (spec.type === 'int') {
         const n = Number(raw);

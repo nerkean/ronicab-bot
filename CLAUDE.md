@@ -24,9 +24,12 @@
 ## Структура
 | Файл | Что делает |
 |---|---|
-| `index.js` | Точка входа: Mongo, сервер, webhook/polling, автобэкапы, задача таймаута оплаты, `unhandledRejection` |
+| `index.js` | Точка входа: проверка env (`validateEnv` — без обязательных переменных не стартует), Mongo, сервер, webhook/polling, фоновые задачи, алерты, корректное завершение по SIGINT/SIGTERM (бот → HTTP → Mongo, через 10 с принудительно) |
+| `alertService.js` | `reportError(where, err)`: лог + алерт художнице в Telegram (одинаковые — раз в 10 мин, всего ≤ 20/час). Подключён к `bot.catch`, `unhandledRejection`, бэкапам, фоновым задачам, потере связи с Mongo |
+| `commissionsService.js` | Режим «коммишки закрыты»: `isCommissionsOpen`, подписка `User.notifyOnOpen`, `notifyOpenSubscribers` (атомарно снимает подписку — без дублей) |
+| `maintenanceService.js` | Раз в сутки удаляет `imageBase64` у закрытых заказов старше 90 дней |
 | `bot.js` | Логика бота: middleware (антиспам → язык → бан), сцены (чек об оплате, свои чаевые, загрузка готового арта), меню, админские и клиентские кнопки, Stars |
-| `server.js` | Express API для Mini App: `/api/prices`, `/api/order`, `/api/review`, `/api/tip-invoice`, `/api/admin/*` |
+| `server.js` | Express API для Mini App: `/healthz` (200 / 503 без базы — для аптайм-монитора), `/api/prices` (+ `commissionsOpen`), `/api/notify-open`, `/api/order`, `/api/review`, `/api/tip-invoice`, `/api/admin/*` |
 | `chatService.js` | Анонимная переписка клиент ↔ художница: `relayMessage` (copyMessage, не forward), связка «сообщение у художницы → заказ» (`ChatMessage`) для ответа свайпом, активный диалог (`User.chatOrderId`), `CHAT_STATUSES` |
 | `queueService.js` | Очередь: слоты, `withQueueLock`, продвижение листа ожидания, таймаут неоплаченных, общая логика бана |
 | `priceService.js` | Прайс: расчёт цены, белый список значений формы, отдача в форму, редактирование из админки |
@@ -41,7 +44,7 @@
 | `public/admin.html` | Mini App: админка (заказы, статистика на Chart.js, ЧС, рассылка, настройки) |
 
 ## Настройки (админка → вкладка «Настройки»)
-- `Settings` (`settingsService.js`): `max_slots`, `payment_timeout_hours`, `free_revisions`, `payment_card`, `usdt_wallet`, `social_telegram`, `social_instagram`, `reviews_channel_url`, `rules_channel`, `banner_url`. Ссылки принимаются только с `https://`.
+- `Settings` (`settingsService.js`): `commissions_open` (bool), `max_slots`, `payment_timeout_hours`, `free_revisions`, `payment_card`, `usdt_wallet`, `social_telegram`, `social_instagram`, `reviews_channel_url`, `rules_channel`, `banner_url`. Ссылки принимаются только с `https://`.
 - `PriceConfig` (`priceService.js` → `EDITABLE_FIELDS`): цены форматов, покраса и фона, множители персонажей, срочности и курсы.
 - Новая настройка: добавь ключ в `SETTINGS_SCHEMA` и поле в `SETTINGS_SECTIONS` в admin.html.
 - Пустые реквизиты: соответствующий способ оплаты отвечает клиенту «реквизиты не указаны». Пустые соцсети: кнопки не показываются. Пустой `rules_channel`: `/post_rules` не публикует пост, а подсказывает, что заполнить.
@@ -57,7 +60,10 @@
 - За 6 ч до конца срока (но не раньше последней четверти срока) клиенту уходит напоминание с кнопками оплаты (`remindUnpaidOrders`, метка `paymentReminderSentAt` сбрасывается при каждом новом дедлайне).
 - Не оплатил за `payment_timeout_hours` и не прислал чек → `expired` (задача раз в 10 минут, `expireUnpaidOrders`). Отклонённый чек перезапускает таймер.
 - Освобождение слота (completed / expired / удаление / бан / рост `max_slots`) → `notifyWaitlistMovement` продвигает очередь, пока есть свободные слоты.
-- Прочие статусы: `declined`, `cancelled_by_client`.
+- Прочие статусы: `declined`, `cancelled_by_client`, `refunded`.
+- **Возврат Stars:** при оплате звёздами сохраняется `starsChargeId`; у художницы кнопка «↩️ Вернуть звёзды» (`refund_ask_` → подтверждение → `refund_yes_`) для `accepted`/`completed`. Статус сначала атомарно ставится `refunded`, при отказе Telegram откатывается. Возврат заказа в работе освобождает слот.
+- **Приём закрыт** (`commissions_open = false`, админка или `/close`): `/api/order` отвечает 403, форма показывает баннер и кнопку «Уведомить меня». Открытие (`/open` или галочка в админке) рассылает уведомление подписчикам.
+- **Удаление данных:** `/delete_my_data` (только без активных заказов) удаляет заказы, связки переписки, сессии и `User`; бан остаётся.
 - Оплата Stars, пришедшая в момент просрочки (`expired`), всё равно засчитывается.
 
 Референс: картинка из формы отправляется админу, в заказе хранится `referenceFileId` (file_id в Telegram). Старые заказы хранят `imageBase64`. Админка подгружает референс отдельно через `/api/admin/order/reference`; в списке заказов и в бэкапе картинок нет.
@@ -76,6 +82,7 @@
   - В admin.html пользовательские данные проходят через `esc()` перед `innerHTML`.
   - Stars: `pre_checkout_query` до списания проверяет владельца, статус и сумму заказа.
   - Новый код: `await` или `.catch()` у промисов. `unhandledRejection` в index.js — только страховка.
+  - Ошибки фоновых задач и неожиданные сбои — через `reportError` (alertService), чтобы художница о них узнала.
 
 ## Как тестировать
 - `npm test` — `node --test` по `test/**/*.test.js`, по одному файлу за раз. Каждый файл — сценарный скрипт: печатает ✅/❌ и выходит с кодом 1 при провале. Общие помощники — `test/helpers.js` (`createChecker`, `initData`, `tgHash`, `launchBrowser`).
@@ -83,7 +90,8 @@
 - Браузерные проверки Mini App (`miniapp.test.js`, часть `i18n.test.js`) идут в headless Chrome через `puppeteer-core`; Chrome ищется сам или берётся из `CHROME_PATH`, без него эти проверки пропускаются.
 - Антиспам бота режет >5 апдейтов за 3 с: в длинных сценариях сдвигай часы (`Date.now`, см. integration.test.js) или делай паузу.
 - CI: `.github/workflows/test.yml` — lint + тесты на каждый push и PR (Node 24, Chrome из образа ubuntu-latest).
-- Файлы: integration (очередь, гонки, бан, прайс, безопасность API), backup, restore, reminder, i18n (+ страницы на uk), miniapp (CSP, SRI, Chart.js, админка в браузере).
+- Файлы: integration (очередь, гонки, бан, прайс, безопасность API), backup, restore, reminder, i18n (+ страницы на uk), miniapp (CSP, SRI, Chart.js, админка в браузере), chat (переписка и скетч), ops (возврат Stars, приём закрыт, удаление данных, уборка, алерты, /healthz, проверка env).
+- Корректное завершение (SIGTERM) тестами не покрыто: на Windows сигнал дочернему процессу не доставить.
 - Внутри Telegram страницы руками не проверялись — только в обычном Chrome с поддельным initData.
 
 ## Текущее состояние (на 2026-12-02)
@@ -98,5 +106,5 @@
 1. **Старые бэкапы с данными клиентов** (`backups/*.json`) остаются в git-истории, а репозиторий лежит на GitHub (`nerkean/ronicab-bot`). Чтобы их убрать, нужен `git filter-repo` и force push. Это решает пользователь.
 2. **Sightengine fail-open:** если API проверки недоступен или ключи неверны, референс принимается без проверки (так было всегда). Решить: пропускать или отклонять.
 3. После деплоя художнице нужно заполнить настройки: карта, кошелёк, ссылки, канал для `/post_rules`. До этого оплата картой и USDT недоступна.
-4. Контакт `@ronicab` в посте `/post_rules` захардкожен.
+4. Контакт `@ronicab` в посте `/post_rules` захардкожен (вопросы до заказа идут туда: переписка в боте открыта только при активном заказе).
 5. Старые заказы с `imageBase64` остаются в базе: в бэкап не попадают, в админке отображаются. При желании можно мигрировать их в Telegram или удалить.

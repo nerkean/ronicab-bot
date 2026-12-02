@@ -15,6 +15,8 @@ const {
 const { getSettings, normalizeSettings, updateSettings } = require('./settingsService');
 const { notifyWaitlistMovement, declineUnpaidOrdersOf, ACTIVE_STATUSES } = require('./queueService');
 const { getUserT, escapeHtml, normalizeLang } = require('./i18n');
+const { isCommissionsOpen, subscribeToOpening, notifyOpenSubscribers } = require('./commissionsService');
+const { reportError } = require('./alertService');
 const Order = require('./models/Order');
 const BannedUser = require('./models/BannedUser');
 
@@ -106,6 +108,13 @@ module.exports = function createServer(bot) {
 
     const orderLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 3, message: 'Слишком много попыток.' });
     const reviewLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, message: 'Слишком много попыток.' });
+    const notifyLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: 'Слишком много попыток.' });
+
+    // Для аптайм-монитора (UptimeRobot и т.п.): 200 — всё в порядке, 503 — нет связи с базой
+    app.get('/healthz', (req, res) => {
+        const dbOk = mongoose.connection.readyState === 1;
+        res.status(dbOk ? 200 : 503).json({ status: dbOk ? 'ok' : 'db_unavailable', uptime: Math.round(process.uptime()) });
+    });
 
     app.get('/privacy-policy', (req, res) => res.sendFile(path.join(__dirname, 'public', 'privacy-policy.html')));
     app.get('/api/locales/:lang', (req, res) => {
@@ -117,7 +126,7 @@ module.exports = function createServer(bot) {
     app.get('/api/prices', async (req, res) => {
         try {
             res.set('Cache-Control', 'no-cache');
-            res.json(await getPublicPrices());
+            res.json({ ...(await getPublicPrices()), commissionsOpen: await isCommissionsOpen() });
         } catch (error) {
             console.error('[API /api/prices] ОШИБКА:', error);
             res.status(500).json({ error: 'Внутренняя ошибка сервера' });
@@ -146,6 +155,22 @@ module.exports = function createServer(bot) {
             return 'unchecked';
         }
     }
+
+    // «Уведомить, когда коммишки откроются» — кнопка в форме заказа в режиме «закрыто»
+    app.post('/api/notify-open', notifyLimiter, async (req, res) => {
+        try {
+            const { initData } = req.body;
+            if (!verifyTelegramWebAppData(initData, process.env.BOT_TOKEN)) return res.status(403).send('Невалидная подпись Telegram');
+            const user = getUserFromInitData(initData);
+            if (!user) return res.status(400).send('Ошибка пользователя');
+            if (await BannedUser.exists({ userId: user.id })) return res.status(403).send('Forbidden');
+            await subscribeToOpening(user.id);
+            res.json({ success: true });
+        } catch (error) {
+            reportError('API /api/notify-open', error);
+            res.status(500).send('Внутренняя ошибка сервера');
+        }
+    });
 
     // Уведомление админу о новом заказе. Возвращает file_id референса (если был), иначе null.
     async function notifyAdminAboutOrder(order, imageBuffer, referenceUnchecked = false) {
@@ -197,6 +222,7 @@ module.exports = function createServer(bot) {
             const tClient = await getUserT(user.id);
 
             if (await BannedUser.exists({ userId: user.id })) return res.status(403).send(tClient('msg_banned'));
+            if (!(await isCommissionsOpen())) return res.status(403).send(tClient('commissions_closed'));
 
             if (!isValidOrderOptions({ format, color, characters, background })) {
                 return res.status(400).send('Некорректные параметры заказа');
@@ -610,9 +636,12 @@ ${tipSection}
             } catch (validationError) {
                 return res.status(400).send(validationError.message);
             }
+            const wasOpen = await isCommissionsOpen();
             if (prices) await updatePriceConfig(prices);
             if (settings) await updateSettings(settings);
             res.json({ success: true });
+            // Открыли приём заказов — уведомляем подписавшихся
+            if (!wasOpen && await isCommissionsOpen()) await notifyOpenSubscribers(bot);
             // Могли увеличить число слотов — сразу двигаем очередь
             if (settings && 'max_slots' in settings) await notifyWaitlistMovement(bot);
         } catch (error) {

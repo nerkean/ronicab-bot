@@ -100,7 +100,7 @@
 "privacy_l3_2": "<strong>Are used only</strong> by the administrator (artist) to fulfill the specific order.",
 "privacy_l3_3": "<strong>Are stored</strong> in a secure MongoDB database with strictly limited access.",
 "privacy_h4": "4. Your rights",
-"privacy_p4": "You can ask us to delete your order history from our database at any time by contacting the artist directly in direct messages.",
+"privacy_p4": "You can delete your order history at any time with the /delete_my_data command in the bot (when you have no active order). Copies of references stored in the database are automatically deleted 90 days after the order is closed.",
 "privacy_h5": "5. Consent to the rules",
 "privacy_p5": "By using our bot and submitting the order form, you automatically agree to the terms of this Privacy Policy.",
 "web_chars": "Number of characters",
@@ -154,5 +154,17 @@
 "order_label_sketch": "Sketch",
 "sketch_status_sent": "waiting for your reply",
 "sketch_status_revision_requested": "the artist is making changes",
-"sketch_status_approved": "approved"
+"sketch_status_approved": "approved",
+"status_refunded": "↩️ Stars refunded",
+"order_refunded": "↩️ <b>Refund for order #{orderId}</b>\n{stars} ⭐️ have been returned to your Telegram balance, the order is cancelled.",
+"commissions_closed": "🔒 The artist isn't taking new orders right now. Tap «Notify me» and the bot will message you when commissions open.",
+"commissions_opened": "🎉 <b>Commissions are open again!</b>\nYou can place an order with the button below 👇",
+"web_closed_title": "🔒 Commissions are temporarily closed",
+"web_closed_text": "The artist isn't taking new orders right now. Ask to be notified — the bot will message you as soon as commissions open.",
+"web_notify_btn": "🔔 Notify me",
+"web_notify_ok": "Done! We'll message you when commissions open 💛",
+"delete_data_active": "You have an active order. You can delete your data once it's completed or cancelled.",
+"delete_data_confirm": "🗑 <b>Delete your data?</b>\nYour order history ({count}), related messages and settings will be deleted. This can't be undone.\n\nReviews already published in the channel will stay.",
+"btn_delete_data_yes": "🗑 Yes, delete",
+"delete_data_done": "✅ Your data has been deleted (orders: {count})."
 }
