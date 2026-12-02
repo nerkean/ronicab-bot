@@ -8,8 +8,9 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const crypto = require('crypto');
 const multer = require('multer');
+const mongoose = require('mongoose');
 
-const { calculateOrderPrice } = require('./priceService');
+const { calculateOrderPrice, isValidOrderOptions } = require('./priceService');
 const Order = require('./models/Order');
 const BannedUser = require('./models/BannedUser');
 const User = require('./models/User'); 
@@ -40,21 +41,42 @@ async function getUserT(userId) {
     };
 }
 
+// Сколько живёт initData Mini App. Дольше — считаем перехваченным/устаревшим.
+const INIT_DATA_MAX_AGE_SEC = 24 * 60 * 60;
+
 function verifyTelegramWebAppData(telegramInitData, botToken) {
-    if (!telegramInitData) return false;
+    if (!telegramInitData || typeof telegramInitData !== 'string') return false;
 
     const urlParams = new URLSearchParams(telegramInitData);
     const hash = urlParams.get('hash');
+    if (!hash || !/^[0-9a-f]{64}$/.test(hash)) return false;
     urlParams.delete('hash');
-    
+
     const keys = Array.from(urlParams.keys()).sort();
     const dataCheckString = keys.map(key => `${key}=${urlParams.get(key)}`).join('\n');
-    
+
     const secretKey = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
-    const calculatedHash = crypto.createHmac('sha256', secretKey).update(dataCheckString).digest('hex');
-    
-    return calculatedHash === hash;
+    const calculatedHash = crypto.createHmac('sha256', secretKey).update(dataCheckString).digest();
+
+    if (!crypto.timingSafeEqual(calculatedHash, Buffer.from(hash, 'hex'))) return false;
+
+    const authDate = parseInt(urlParams.get('auth_date'), 10);
+    if (!authDate || Date.now() / 1000 - authDate > INIT_DATA_MAX_AGE_SEC) return false;
+
+    return true;
 }
+
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+const MAX_DESCRIPTION_LENGTH = 2000;
+const MAX_REVIEW_LENGTH = 1000;
+const MAX_TIP_STARS = 10000;
 
 function getUserFromInitData(initData) {
     try {
@@ -92,6 +114,13 @@ module.exports = function createServer(bot) {
             
             const user = getUserFromInitData(initData);
             if (!user) return res.status(400).send('Ошибка пользователя');
+
+            if (!isValidOrderOptions({ format, color, characters, background })) {
+                return res.status(400).send('Некорректные параметры заказа');
+            }
+            if (typeof description !== 'string' || description.length > MAX_DESCRIPTION_LENGTH) {
+                return res.status(400).send(`Описание должно быть не длиннее ${MAX_DESCRIPTION_LENGTH} символов`);
+            }
 
             const existingActiveOrder = await Order.findOne({ 
                 userId: user.id, 
@@ -173,48 +202,74 @@ module.exports = function createServer(bot) {
         }
     });
 
-    app.post('/api/tip-invoice', async (req, res) => {
+    // Заказ, на который пользователь из initData может оставить отзыв/чаевые
+    async function findOwnCompletedOrder(orderId, user) {
+        if (!user || !mongoose.isValidObjectId(orderId)) return null;
+        const order = await Order.findById(orderId);
+        if (!order || order.userId !== user.id || order.status !== 'completed') return null;
+        return order;
+    }
+
+    app.post('/api/tip-invoice', reviewLimiter, async (req, res) => {
         try {
-            const { orderId, amount, initData } = req.body;
+            const { orderId, initData } = req.body;
             if (!verifyTelegramWebAppData(initData, process.env.BOT_TOKEN)) return res.status(403).send('Запрещено');
+
+            const amount = Number(req.body.amount);
+            if (!Number.isInteger(amount) || amount < 1 || amount > MAX_TIP_STARS) {
+                return res.status(400).json({ error: 'Некорректная сумма' });
+            }
+
+            const order = await findOwnCompletedOrder(orderId, getUserFromInitData(initData));
+            if (!order) return res.status(404).json({ error: 'Заказ не найден' });
 
             const invoiceLink = await bot.telegram.createInvoiceLink({
                 title: 'Чаевые художнику 🎨',
                 description: 'Благодарность за работу',
-                payload: `tip_${orderId}`,
-                provider_token: '', 
-                currency: 'XTR',    
-                prices: [{ label: 'Чаевые', amount: parseInt(amount) }] 
+                payload: `tip_${order.id}`,
+                provider_token: '',
+                currency: 'XTR',
+                prices: [{ label: 'Чаевые', amount }]
             });
             res.json({ invoiceLink });
-        } catch (error) { res.status(500).json({ error: error.message }); }
+        } catch (error) {
+            console.error('[API /api/tip-invoice] ОШИБКА:', error);
+            res.status(500).json({ error: 'Внутренняя ошибка сервера' });
+        }
     });
 
     // --- ОБНОВЛЕННАЯ ЛОГИКА ОТЗЫВА С КРАСИВЫМ ТЕКСТОМ ---
     app.post('/api/review', reviewLimiter, async (req, res) => {
         try {
             // Добавили получение isAnonymous из req.body
-            const { orderId, rating, text, isAnonymous, initData } = req.body;
+            const { orderId, isAnonymous, initData } = req.body;
             
             if (!verifyTelegramWebAppData(initData, process.env.BOT_TOKEN)) return res.status(403).send('Запрещено');
 
-            const order = await Order.findById(orderId);
-            if (!order) return res.status(404).send('Заказ не найден');
-            if (order.rating > 0) return res.status(400).send('Вы уже оставили отзыв!');
+            const rating = Number(req.body.rating);
+            if (!Number.isInteger(rating) || rating < 1 || rating > 5) return res.status(400).send('Некорректная оценка');
+            const text = typeof req.body.text === 'string' ? req.body.text.trim() : '';
+            if (text.length > MAX_REVIEW_LENGTH) return res.status(400).send(`Отзыв должен быть не длиннее ${MAX_REVIEW_LENGTH} символов`);
 
-            order.rating = rating;
-            order.reviewText = text;
-            await order.save();
+            const order = await findOwnCompletedOrder(orderId, getUserFromInitData(initData));
+            if (!order) return res.status(404).send('Заказ не найден');
+
+            // Атомарно: отзыв сохраняется только если его ещё не было (защита от двойной отправки)
+            const updated = await Order.findOneAndUpdate(
+                { _id: order._id, rating: { $in: [0, null] } },
+                { rating, reviewText: text }
+            );
+            if (!updated) return res.status(400).send('Вы уже оставили отзыв!');
 
             const activeStars = '⭐️'.repeat(rating);
             const inactiveStars = '🌑'.repeat(5 - rating);
-            const reviewContent = text ? `<i>«${text}»</i>` : '<i>Без текста</i>';
+            const reviewContent = text ? `<i>«${escapeHtml(text)}»</i>` : '<i>Без текста</i>';
             const tipSection = (order.tipAmount && order.tipAmount > 0) 
                 ? `\n💖 <b>Чаевые художнику:</b> + ${order.tipAmount} ⭐️ Stars\n` 
                 : '';
 
             // Если галочка нажата, прячем реальный юзернейм
-            const displayName = isAnonymous ? '🤫 <i>Анонимный клиент</i>' : order.username;
+            const displayName = isAnonymous === true ? '🤫 <i>Анонимный клиент</i>' : escapeHtml(order.username);
 
             const messageHtml = `
 🌟 <b>Новый отзыв от клиента!</b>
@@ -226,8 +281,8 @@ module.exports = function createServer(bot) {
 ${reviewContent}
 ${tipSection}
 🎨 <b>Детали заказа:</b>
-• Формат: ${order.format}
-• Стиль: ${order.color}
+• Формат: ${escapeHtml(order.format)}
+• Стиль: ${escapeHtml(order.color)}
 
 #отзыв #заказ_${order._id.toString().slice(-4)}
             `.trim();

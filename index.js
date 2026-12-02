@@ -33,5 +33,11 @@ if (process.env.WEBHOOK_DOMAIN) {
     });
 }
 
+// Страховка: незаawait'енный промис (например ctx.answerCbQuery() на протухшую кнопку)
+// без этого обработчика роняет весь процесс в Node 15+
+process.on('unhandledRejection', (reason) => {
+    console.error('[unhandledRejection]', reason?.description || reason?.message || reason);
+});
+
 process.once('SIGINT', () => bot.stop('SIGINT'));
 process.once('SIGTERM', () => bot.stop('SIGTERM'));

@@ -368,6 +368,11 @@
         const tg = window.Telegram.WebApp;
         tg.expand();
 
+        // Экранирование всего, что пришло от пользователей (username, ТЗ, отзывы), перед вставкой в innerHTML
+        function esc(str) {
+            return String(str ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+        }
+
         let isDarkTheme = false;
         function applyTheme() {
             if (tg.colorScheme === 'dark') {
@@ -484,17 +489,17 @@
                 <div class="order-card" onclick="openSheet('${o._id}')">
                     <div class="order-header">
                         <div class="order-user">
-                            <div class="avatar-circle">${avatarLetter}</div>
+                            <div class="avatar-circle">${esc(avatarLetter)}</div>
                             <div class="order-info">
-                                <strong>${o.username || 'Без имени'}${isBanned}</strong>
+                                <strong>${esc(o.username || 'Без имени')}${isBanned}</strong>
                                 <span>${new Date(o.createdAt).toLocaleDateString('ru-RU')} • ID: ${o._id.toString().slice(-5)}</span>
                             </div>
                         </div>
                         <div class="order-price">${price} ₴</div>
                     </div>
                     <div class="order-details">
-                        <div class="order-tags"><i class="fa-solid fa-layer-group"></i> ${o.format}</div>
-                        <div class="badge ${status.class}"><i class="fa-solid ${status.icon}"></i> ${status.text}</div>
+                        <div class="order-tags"><i class="fa-solid fa-layer-group"></i> ${esc(o.format)}</div>
+                        <div class="badge ${status.class}"><i class="fa-solid ${status.icon}"></i> ${esc(status.text)}</div>
                     </div>
                 </div>
             `}).join('');
@@ -671,18 +676,20 @@
             const isBanned = bannedUsersIds.includes(o.userId);
 
             let html = `
-                <div class="detail-row"><span>Клиент</span> <b>${o.username}</b> (ID: ${o.userId})</div>
-                <div class="detail-row"><span>Статус</span> ${status.text}</div>
+                <div class="detail-row"><span>Клиент</span> <b>${esc(o.username)}</b> (ID: ${esc(o.userId)})</div>
+                <div class="detail-row"><span>Статус</span> ${esc(status.text)}</div>
                 <div class="detail-row"><span>Срочность</span> ${o.isUrgent ? '<b style="color:var(--warning)">⚡️ Да (Вне очереди)</b>' : 'Обычная'}</div>
-                <div class="detail-row"><span>ТЗ / Описание</span> ${o.description || '<i>Нет описания</i>'}</div>
+                <div class="detail-row"><span>ТЗ / Описание</span> ${o.description ? esc(o.description) : '<i>Нет описания</i>'}</div>
             `;
-            if (o.imageBase64) html += `<div class="detail-row"><span>Референс</span><img src="${o.imageBase64}" class="sheet-img"></div>`;
+            if (typeof o.imageBase64 === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(o.imageBase64)) {
+                html += `<div class="detail-row"><span>Референс</span><img src="${esc(o.imageBase64)}" class="sheet-img"></div>`;
+            }
             
             if (o.rating > 0) {
-                html += `<div class="detail-row" style="margin-top: 24px; padding-top:20px; border-top:1px solid var(--border);"><span>Отзыв клиента</span> <span style="color:var(--warning); font-size:18px; margin-bottom:8px;">${'⭐️'.repeat(o.rating)}</span><i style="color:var(--text); display:block;">"${o.reviewText || 'Без текста'}"</i></div>`;
+                html += `<div class="detail-row" style="margin-top: 24px; padding-top:20px; border-top:1px solid var(--border);"><span>Отзыв клиента</span> <span style="color:var(--warning); font-size:18px; margin-bottom:8px;">${'⭐️'.repeat(Math.min(Math.max(parseInt(o.rating) || 0, 0), 5))}</span><i style="color:var(--text); display:block;">"${esc(o.reviewText || 'Без текста')}"</i></div>`;
             }
             if (o.tipAmount > 0) {
-                html += `<div class="detail-row" style="margin-top: 16px; background: rgba(255, 149, 0, 0.1); padding: 16px; border-radius: 16px;"><span>Чаевые</span> <b style="color:var(--warning); font-size:18px;">${o.tipAmount} ⭐️ Stars</b></div>`;
+                html += `<div class="detail-row" style="margin-top: 16px; background: rgba(255, 149, 0, 0.1); padding: 16px; border-radius: 16px;"><span>Чаевые</span> <b style="color:var(--warning); font-size:18px;">${esc(o.tipAmount)} ⭐️ Stars</b></div>`;
             }
 
             document.getElementById('sheet-content').innerHTML = html;
@@ -744,14 +751,14 @@
                 <div class="order-card" style="cursor: default;">
                     <div class="order-header">
                         <div class="order-user">
-                            <div class="avatar-circle" style="background:var(--danger);">${avatarLetter}</div>
+                            <div class="avatar-circle" style="background:var(--danger);">${esc(avatarLetter)}</div>
                             <div class="order-info">
-                                <strong>${u.username}</strong>
-                                <span>ID: ${u.userId} • Забанен: ${new Date(u.bannedAt).toLocaleDateString('ru-RU')}</span>
+                                <strong>${esc(u.username)}</strong>
+                                <span>ID: ${esc(u.userId)} • Забанен: ${new Date(u.bannedAt).toLocaleDateString('ru-RU')}</span>
                             </div>
                         </div>
                     </div>
-                    <button class="btn-primary btn-warning" style="margin-top:16px;" onclick="toggleBan(${u.userId}, false)"><i class="fa-solid fa-unlock"></i> Разблокировать</button>
+                    <button class="btn-primary btn-warning" style="margin-top:16px;" onclick="toggleBan(${Number(u.userId)}, false)"><i class="fa-solid fa-unlock"></i> Разблокировать</button>
                 </div>
             `}).join('');
             document.getElementById('banned-container').innerHTML = bannedHtml || '<div class="loader">Черный список пуст</div>';
