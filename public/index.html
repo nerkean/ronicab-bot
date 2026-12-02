@@ -307,6 +307,40 @@
             *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
             .fade-in-up { opacity: 1; transform: none; }
         }
+
+        /* ИКОНКИ НА ФОНЕ КАРТОЧЕК: крупные, бледные, повёрнутые, уходят за край. У выбранной — ярче, прямо и в градиенте */
+        .card-option .opt-icon {
+            position: absolute; inset: 0; width: auto; height: auto; border-radius: inherit; overflow: hidden;
+            background: none !important; pointer-events: none; z-index: 0;
+        }
+        .card-option .opt-icon i {
+            position: absolute; right: -6px; bottom: -16px; font-size: 70px; color: var(--lav);
+            opacity: 0.13; transform: rotate(-15deg);
+            transition: opacity 0.3s, transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .card-option.active .opt-icon i {
+            opacity: 0.32; transform: rotate(0deg) scale(1.08);
+            background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent;
+        }
+        .card-option .opt-body, .card-option .opt-price { position: relative; z-index: 1; }
+        .card-option .opt-check { z-index: 2; }
+        /* Формат: цена справа, иконка — между текстом и ценой */
+        .card-group[data-category="format"] .card-option { min-height: 76px; padding-left: 18px; }
+        .card-group[data-category="format"] .card-option.active { padding-left: 17.5px; }
+        .card-group[data-category="format"] .card-option .opt-icon i { right: 78px; bottom: -18px; font-size: 64px; }
+        /* Плитки стиля и фона: выше, иконка меньше и правее, чтобы не лезть под цену */
+        .card-option.tile { min-height: 104px; justify-content: space-between; padding: 16px 14px; }
+        .card-option.tile.active { padding: 15.5px 13.5px; }
+        .card-option.tile .opt-icon i { right: -12px; bottom: -14px; font-size: 58px; }
+        /* Срочный заказ: молния тоже на фоне */
+        .urgent-card { position: relative; overflow: hidden; }
+        .urgent-ic { position: absolute; right: 70px; bottom: -22px; width: auto; height: auto; background: none; font-size: 78px; transform: rotate(-12deg); opacity: 0.16; pointer-events: none; }
+        .urgent-ic i { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .urgent-text, .urgent-card .switch { position: relative; z-index: 1; }
+        /* Персонажи: человечки по количеству */
+        .opt-people { display: flex; justify-content: center; gap: 3px; font-size: 15px; margin-bottom: 4px; color: var(--lav); opacity: 0.45; transition: opacity 0.3s, transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        .segment .card-option.active .opt-people { opacity: 1; transform: scale(1.1); }
+        .segment .card-option.active .opt-people i { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
     </style>
 </head>
 <body class="loading">
@@ -412,9 +446,9 @@
     <div class="form-group fade-in-up delay-3">
         <div class="section-title"><h2 class="main-label" id="lbl-chars" data-i18n="web_chars">Количество персонажей</h2></div>
         <div class="card-group segment" data-category="characters" role="radiogroup" aria-labelledby="lbl-chars">
-            <div class="card-option active" data-value="1" data-mult="1.0"><span class="opt-name" data-i18n="web_opt_char1">1 персонаж</span><span class="opt-price"></span></div>
-            <div class="card-option" data-value="2" data-mult="1.9"><span class="opt-name" data-i18n="web_opt_char2">2 персонажа</span><span class="opt-price"></span></div>
-            <div class="card-option" data-value="3" data-mult="2.9"><span class="opt-name" data-i18n="web_opt_char3">3 персонажа</span><span class="opt-price"></span></div>
+            <div class="card-option active" data-value="1" data-mult="1.0"><span class="opt-people" aria-hidden="true"><i class="fa-solid fa-user"></i></span><span class="opt-name" data-i18n="web_opt_char1">1 персонаж</span><span class="opt-price"></span></div>
+            <div class="card-option" data-value="2" data-mult="1.9"><span class="opt-people" aria-hidden="true"><i class="fa-solid fa-user"></i><i class="fa-solid fa-user"></i></span><span class="opt-name" data-i18n="web_opt_char2">2 персонажа</span><span class="opt-price"></span></div>
+            <div class="card-option" data-value="3" data-mult="2.9"><span class="opt-people" aria-hidden="true"><i class="fa-solid fa-user"></i><i class="fa-solid fa-user"></i><i class="fa-solid fa-user"></i></span><span class="opt-name" data-i18n="web_opt_char3">3 персонажа</span><span class="opt-price"></span></div>
         </div>
     </div>
 
