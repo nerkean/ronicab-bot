@@ -31,7 +31,7 @@
 | `ratesService.js` | Автокурс USDT: при `auto_usdt_rate` раз в 6 ч курс продажи USD из `api.monobank.ua/bank/currency` → `PriceConfig.rates.uahToUsdt`. Курс вне 10–500 не применяется. Курс звёзд — только вручную |
 | `analyticsService.js` | `computeMetrics` (средний чек, конверсия, доля просрочек/отмен/отказов, чаевые, средняя оценка) и `buildOrdersCsv` («;», BOM, защита от формул в Excel) |
 | `maintenanceService.js` | Раз в сутки удаляет `imageBase64` у закрытых заказов старше 90 дней |
-| `bot.js` | Логика бота: middleware (антиспам → язык → бан), сцены (чек об оплате, свои чаевые, загрузка готового арта), меню, админские и клиентские кнопки, Stars |
+| `bot/` | Логика бота по модулям, каждый экспортирует `register(bot)`. `index.js` собирает их **в фиксированном порядке**: `middleware` (антиспам → язык → бан) → `scenes` (сцены + сессии в Mongo) → `menu` (/start, язык, FAQ, соцсети, портфолио, донаты, «Мои заказы») → `admin` (/admin, /post_rules, /open, /close) → `orders` (отмена, принять/отклонить/бан, подтверждение оплаты, готово, срок, возврат Stars) → `payments` (способы оплаты, Stars) → `account` (/delete_my_data) → `chat` (скетч, переписка) → `chat.registerRelay` (**последним**: ловит все необработанные сообщения) → `bot.catch`. Общие хелперы — `common.js` (`isAdmin`, `adminOnly`, `findOwnOrder`, `editMessageSafe`, `workKeyboard`, `getMainMenu`, `PORTFOLIO`) |
 | `server.js` | Express API для Mini App: `/healthz` (200 / 503 без базы — для аптайм-монитора), `/api/prices` (+ `commissionsOpen`), `/api/notify-open`, `/api/order`, `/api/review`, `/api/tip-invoice`, `/api/admin/*` (в т.ч. `/api/admin/export` — CSV всех заказов уходит художнице в чат документом) |
 | `chatService.js` | Анонимная переписка клиент ↔ художница: `relayMessage` (copyMessage, не forward), связка «сообщение у художницы → заказ» (`ChatMessage`) для ответа свайпом, активный диалог (`User.chatOrderId`), `CHAT_STATUSES` |
 | `queueService.js` | Очередь: слоты, `withQueueLock`, продвижение листа ожидания, таймаут неоплаченных, общая логика бана |
@@ -51,7 +51,7 @@
 - `PriceConfig` (`priceService.js` → `EDITABLE_FIELDS`): цены форматов, покраса и фона, множители персонажей, срочности и курсы.
 - Новая настройка: добавь ключ в `SETTINGS_SCHEMA` и поле в `SETTINGS_SECTIONS` в admin.html.
 - Пустые реквизиты: соответствующий способ оплаты отвечает клиенту «реквизиты не указаны». Пустые соцсети: кнопки не показываются. Пустой `rules_channel`: `/post_rules` не публикует пост, а подсказывает, что заполнить.
-- Картинки портфолио — константа `PORTFOLIO` в bot.js. Те же три ссылки продублированы в `index.html` (portfolio-slider).
+- Картинки портфолио — константа `PORTFOLIO` в `bot/common.js`. Те же три ссылки продублированы в `index.html` (portfolio-slider).
 
 ## Жизненный цикл заказа (`Order.status`)
 `pending` → (админ: accept) → `awaiting_payment` (+ `paymentDeadline`) или `waitlist`, если слоты заняты (срочные обходят лимит)
