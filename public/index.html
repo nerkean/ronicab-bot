@@ -402,8 +402,34 @@
             background: { value: 'None', price: 0 }
         };
 
-        const RATE_UAH_TO_USDT = 41.5;
-        const RATE_STAR_TO_UAH = 0.85;
+        // Прайс приходит с сервера (/api/prices). Здесь — запасные значения на случай, если запрос не удался.
+        let PRICES = { urgentMultiplier: 1.5, rates: { uahToUsdt: 41.5, starToUah: 0.90 } };
+        const urgentPct = () => Math.round((PRICES.urgentMultiplier - 1) * 100);
+        // Подстановка {urgent} в тексты локали
+        const fillVars = (text) => String(text).replaceAll('{urgent}', urgentPct());
+
+        // Расставляет цены с сервера по карточкам (data-price / data-mult) и обновляет выбранные значения
+        async function loadPrices() {
+            try {
+                const res = await fetch('/api/prices');
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                PRICES = await res.json();
+                const sections = { format: 'formats', color: 'colors', characters: 'characters', background: 'backgrounds' };
+                for (const [category, key] of Object.entries(sections)) {
+                    document.querySelectorAll(`.card-group[data-category="${category}"] .card-option`).forEach(card => {
+                        const value = PRICES[key][card.getAttribute('data-value')];
+                        if (value === undefined) return;
+                        card.setAttribute(category === 'characters' ? 'data-mult' : 'data-price', value);
+                        if (card.classList.contains('active')) {
+                            if (category === 'characters') selections[category].mult = Number(value);
+                            else selections[category].price = Number(value);
+                        }
+                    });
+                }
+            } catch (e) {
+                console.error('Не удалось загрузить прайс, используются значения из разметки:', e);
+            }
+        }
 
         function applyTheme() {
             if (tg.colorScheme === 'dark') {
@@ -440,7 +466,7 @@
                         el.setAttribute('data-default-text', el.innerHTML); 
                     }
                     if (langDict[el.getAttribute('data-i18n')]) {
-                        el.innerHTML = langDict[el.getAttribute('data-i18n')];
+                        el.innerHTML = fillVars(langDict[el.getAttribute('data-i18n')]);
                     } else {
                         el.innerHTML = el.getAttribute('data-default-text');
                     }
@@ -512,7 +538,7 @@
             
             infoModalTitle.innerText = langDict['urgent_info_title'] || 'О срочных заказах';
             
-            const rawText = langDict['urgent_info_text'] || 'Срочный заказ позволяет обойти очередь!\n• Стоимость выше на 50%.\n• Работа вне очереди.\n• Идеально к дедлайну.';
+            const rawText = fillVars(langDict['urgent_info_text'] || 'Срочный заказ позволяет обойти очередь!\n• Стоимость выше на {urgent}%.\n• Работа вне очереди.\n• Идеально к дедлайну.');
             const lines = rawText.split('\n');
             let htmlStr = '';
             
@@ -551,7 +577,7 @@
             const bgPrice = selections.background.price;
             
             const totalBase = Math.round(baseCharPrice * charMult) + bgPrice;
-            const finalUah = isUrgent ? Math.round(totalBase * 1.5) : totalBase;
+            const finalUah = isUrgent ? Math.round(totalBase * PRICES.urgentMultiplier) : totalBase;
             
             const charsAddedPrice = Math.round(baseCharPrice * charMult) - baseCharPrice;
             const urgentAddedPrice = finalUah - totalBase;
@@ -576,8 +602,8 @@
             document.getElementById('row-urgent').style.display = isUrgent ? 'flex' : 'none';
             document.getElementById('bd-urgent-price').innerText = '+' + urgentAddedPrice + ' ₴';
 
-            const finalUsdt = (finalUah / RATE_UAH_TO_USDT).toFixed(2);
-            const finalStars = Math.ceil(finalUah / RATE_STAR_TO_UAH);
+            const finalUsdt = (finalUah / PRICES.rates.uahToUsdt).toFixed(2);
+            const finalStars = Math.ceil(finalUah / PRICES.rates.starToUah);
             
             document.getElementById('price-uah').innerText = finalUah;
             document.getElementById('price-usdt').innerText = finalUsdt;
@@ -597,7 +623,8 @@
         }
 
         tg.MainButton.onClick(submitOrder);
-        loadLanguage();
+        // Сначала прайс (от него зависят тексты с процентом срочности), потом язык
+        loadPrices().then(() => loadLanguage());
 
         const modal = document.getElementById('image-modal');
         const modalImg = document.getElementById('modal-img');

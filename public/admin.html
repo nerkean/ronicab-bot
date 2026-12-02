@@ -167,6 +167,18 @@
         }
         textarea:focus, input[type="number"]:focus { box-shadow: 0 0 0 2px var(--accent); }
         textarea { min-height: 140px; resize: vertical; margin-bottom: 16px; }
+
+        /* Настройки: сетка полей */
+        .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .field-grid.single { grid-template-columns: 1fr; }
+        .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
+        .field .hint { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+        .settings-card input[type="number"], .settings-card input[type="text"] {
+            width: 100%; padding: 12px 14px; border-radius: 12px; border: none; background: var(--bg); color: var(--text);
+            font-family: 'Inter'; font-size: 15px; box-sizing: border-box; outline: none; box-shadow: none;
+        }
+        .settings-card input:focus { box-shadow: 0 0 0 2px var(--accent); }
+        .sheet-img-placeholder { color: var(--muted); font-size: 14px; padding: 12px 0; }
         
         button.btn-primary { 
             width: 100%; padding: 16px; background: var(--accent); color: #fff; font-weight: 700; 
@@ -317,18 +329,9 @@
 
         <!-- ТАБ 5: НАСТРОЙКИ -->
         <div id="settings" class="tab-content">
-            <div class="settings-card">
-                <div class="icon-header">
-                    <i class="fa-solid fa-sliders"></i>
-                    <h3>Лимит очереди</h3>
-                </div>
-                <p>Максимальное количество активных заказов. Если их станет больше, новые заказы будут попадать в "Лист ожидания".</p>
-                
-                <div style="display: flex; gap: 16px;">
-                    <input type="number" id="max-slots-input" min="1" max="50" placeholder="Например: 3" style="margin: 0; font-size: 18px; font-weight: 700; text-align: center;">
-                    <button class="btn-primary" style="width: 140px; box-shadow: none;" onclick="saveSettings()">Сохранить</button>
-                </div>
-            </div>
+            <!-- Поля генерируются из SETTINGS_SECTIONS в скрипте ниже -->
+            <div id="settings-sections"><div class="loader">Загрузка...</div></div>
+            <button class="btn-primary" id="save-settings-btn" onclick="saveSettings()"><i class="fa-solid fa-floppy-disk"></i> Сохранить всё</button>
         </div>
     </div>
 
@@ -409,7 +412,8 @@
             'waitlist': { text: 'В очереди', icon: 'fa-list-ol', class: 'waitlist' },
             'completed': { text: 'Завершен', icon: 'fa-check', class: 'completed' },
             'declined': { text: 'Отклонен', icon: 'fa-xmark', class: 'declined' },
-            'cancelled_by_client': { text: 'Отменен', icon: 'fa-user-xmark', class: 'declined' }
+            'cancelled_by_client': { text: 'Отменен', icon: 'fa-user-xmark', class: 'declined' },
+            'expired': { text: 'Не оплачен', icon: 'fa-hourglass-end', class: 'declined' }
         };
 
         function switchTab(tabId, title, element) {
@@ -426,18 +430,15 @@
         }
 
         async function apiRequest(endpoint, bodyData = {}) {
-            let initData = tg.initData;
-            if (!initData) {
-                const fallbackId = prompt("Тестовый режим. ID админа:");
-                if (!fallbackId) throw new Error("Требуется ID");
-                initData = `user=${encodeURIComponent(JSON.stringify({ id: parseInt(fallbackId) }))}&hash=TEST_MODE`;
-            }
+            const initData = tg.initData;
+            if (!initData) throw new Error('Откройте админку внутри Telegram');
             bodyData.initData = initData;
 
             const res = await fetch(endpoint, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bodyData)
             });
-            if (!res.ok) throw new Error('Ошибка сервера');
+            if (res.status === 403) throw new Error('Сессия устарела — закройте и откройте админку заново');
+            if (!res.ok) throw new Error((await res.text()) || 'Ошибка сервера');
             return res.json();
         }
 
@@ -681,8 +682,9 @@
                 <div class="detail-row"><span>Срочность</span> ${o.isUrgent ? '<b style="color:var(--warning)">⚡️ Да (Вне очереди)</b>' : 'Обычная'}</div>
                 <div class="detail-row"><span>ТЗ / Описание</span> ${o.description ? esc(o.description) : '<i>Нет описания</i>'}</div>
             `;
-            if (typeof o.imageBase64 === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(o.imageBase64)) {
-                html += `<div class="detail-row"><span>Референс</span><img src="${esc(o.imageBase64)}" class="sheet-img"></div>`;
+            // Референс грузится отдельно: в списке заказов картинок нет, чтобы админка открывалась быстро
+            if (o.hasReference) {
+                html += `<div class="detail-row"><span>Референс</span><div id="sheet-ref" class="sheet-img-placeholder"><i class="fa-solid fa-spinner fa-spin"></i> Загрузка...</div></div>`;
             }
             
             if (o.rating > 0) {
@@ -709,6 +711,26 @@
             }
 
             document.getElementById('order-sheet-overlay').classList.add('show');
+            if (o.hasReference) loadReference(o._id);
+        }
+
+        let currentRefUrl = null;
+        async function loadReference(orderId) {
+            const box = document.getElementById('sheet-ref');
+            try {
+                const res = await fetch('/api/admin/order/reference', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ orderId, initData: tg.initData })
+                });
+                if (!res.ok) throw new Error();
+                if (currentRefUrl) URL.revokeObjectURL(currentRefUrl);
+                currentRefUrl = URL.createObjectURL(await res.blob());
+                // Пока грузили, админ мог открыть другой заказ
+                const stillHere = document.getElementById('sheet-ref');
+                if (stillHere === box) box.outerHTML = `<img src="${currentRefUrl}" class="sheet-img">`;
+            } catch {
+                if (box.isConnected) box.textContent = 'Не удалось загрузить референс';
+            }
         }
 
         function closeSheet(e) {
@@ -764,22 +786,96 @@
             document.getElementById('banned-container').innerHTML = bannedHtml || '<div class="loader">Черный список пуст</div>';
         });
 
+        // --- НАСТРОЙКИ ---
+        // source: 'settings' — ключ из settingsService.js, 'prices' — путь в PriceConfig (priceService.js)
+        const SETTINGS_SECTIONS = [
+            { icon: 'fa-sliders', title: 'Очередь и оплата', fields: [
+                { source: 'settings', key: 'max_slots', label: 'Слотов одновременно', type: 'number', step: 1,
+                  hint: 'Сверх лимита заказы попадают в лист ожидания' },
+                { source: 'settings', key: 'payment_timeout_hours', label: 'Часов на оплату', type: 'number', step: 1,
+                  hint: 'Потом заказ снимается, место уходит следующему' }
+            ]},
+            { icon: 'fa-tags', title: 'Прайс, ₴', fields: [
+                { source: 'prices', key: 'formats.fullBody', label: 'В полный рост', type: 'number', step: 1 },
+                { source: 'prices', key: 'formats.halfBody', label: 'По пояс', type: 'number', step: 1 },
+                { source: 'prices', key: 'formats.avatar', label: 'Аватарка', type: 'number', step: 1 },
+                { source: 'prices', key: 'colorLevels.sketch', label: '+ Скетч', type: 'number', step: 1 },
+                { source: 'prices', key: 'colorLevels.flatColors', label: '+ Базовые цвета', type: 'number', step: 1 },
+                { source: 'prices', key: 'colorLevels.fullRender', label: '+ Фулл рендер', type: 'number', step: 1 },
+                { source: 'prices', key: 'backgrounds.none', label: '+ Без фона', type: 'number', step: 1 },
+                { source: 'prices', key: 'backgrounds.simple', label: '+ Простой фон', type: 'number', step: 1 }
+            ]},
+            { icon: 'fa-percent', title: 'Множители и курсы', fields: [
+                { source: 'prices', key: 'charactersMultiplier.2', label: '×, 2 персонажа', type: 'number', step: 0.1 },
+                { source: 'prices', key: 'charactersMultiplier.3', label: '×, 3 персонажа', type: 'number', step: 0.1 },
+                { source: 'prices', key: 'urgentMultiplier', label: '×, срочный заказ', type: 'number', step: 0.05,
+                  hint: '1.5 = +50%' },
+                { source: 'prices', key: 'rates.uahToUsdt', label: 'Гривен за 1 USDT', type: 'number', step: 0.01 },
+                { source: 'prices', key: 'rates.starToUah', label: 'Гривен за 1 ⭐️', type: 'number', step: 0.01,
+                  hint: 'Цена в звёздах = гривны ÷ это число' }
+            ]},
+            { icon: 'fa-credit-card', title: 'Реквизиты', single: true, fields: [
+                { source: 'settings', key: 'payment_card', label: 'Номер карты (UAH)', type: 'text',
+                  hint: 'Пусто — клиент не сможет выбрать оплату картой' },
+                { source: 'settings', key: 'usdt_wallet', label: 'Кошелёк USDT (TRC-20)', type: 'text',
+                  hint: 'Пусто — оплата в USDT недоступна' }
+            ]},
+            { icon: 'fa-link', title: 'Ссылки и канал', single: true, fields: [
+                { source: 'settings', key: 'social_telegram', label: 'Telegram-канал (https://t.me/...)', type: 'text' },
+                { source: 'settings', key: 'social_instagram', label: 'Instagram (https://instagram.com/...)', type: 'text' },
+                { source: 'settings', key: 'reviews_channel_url', label: 'Канал с отзывами (ссылка)', type: 'text' },
+                { source: 'settings', key: 'rules_channel', label: 'Канал для /post_rules', type: 'text',
+                  hint: '@username канала, бот должен быть в нём админом' },
+                { source: 'settings', key: 'banner_url', label: 'Картинка приветствия /start (ссылка)', type: 'text',
+                  hint: 'Пусто — первая работа из портфолио' }
+            ]}
+        ];
+        const fieldId = (f) => `set-${f.source}-${f.key.replace(/\./g, '-')}`;
+
         async function loadSettings() {
+            const container = document.getElementById('settings-sections');
             try {
                 const res = await apiRequest('/api/admin/settings');
-                document.getElementById('max-slots-input').value = res.maxSlots || 3;
-            } catch(e) {}
+                container.innerHTML = SETTINGS_SECTIONS.map(section => `
+                    <div class="settings-card">
+                        <div class="icon-header"><i class="fa-solid ${section.icon}"></i><h3>${esc(section.title)}</h3></div>
+                        <div class="field-grid ${section.single ? 'single' : ''}">
+                            ${section.fields.map(f => `
+                                <div class="field">
+                                    <label for="${fieldId(f)}">${esc(f.label)}</label>
+                                    <input id="${fieldId(f)}" type="${f.type}" ${f.step ? `step="${f.step}" inputmode="decimal"` : ''}
+                                           value="${esc(res[f.source][f.key] ?? '')}">
+                                    ${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ''}
+                                </div>`).join('')}
+                        </div>
+                    </div>`).join('');
+            } catch (e) {
+                container.innerHTML = `<div class="loader" style="color:var(--danger);">❌ ${esc(e.message)}</div>`;
+            }
         }
-        
+
         async function saveSettings() {
             tg.HapticFeedback.impactOccurred('medium');
-            const val = document.getElementById('max-slots-input').value;
-            if(!val || val < 1) return;
+            const payload = { settings: {}, prices: {} };
+            for (const section of SETTINGS_SECTIONS) {
+                for (const f of section.fields) {
+                    const input = document.getElementById(fieldId(f));
+                    if (!input) return;
+                    payload[f.source][f.key] = f.type === 'number' ? Number(input.value.replace(',', '.')) : input.value.trim();
+                }
+            }
+            const btn = document.getElementById('save-settings-btn');
+            btn.disabled = true;
             try {
-                await apiRequest('/api/admin/settings/update', { maxSlots: parseInt(val) });
+                await apiRequest('/api/admin/settings/update', payload);
                 tg.HapticFeedback.notificationOccurred('success');
-                tg.showAlert('✅ Лимит слотов обновлен!');
-            } catch(e) { tg.showAlert('❌ Ошибка сохранения'); }
+                tg.showAlert('✅ Настройки сохранены');
+            } catch (e) {
+                tg.HapticFeedback.notificationOccurred('error');
+                tg.showAlert('❌ ' + e.message);
+            } finally {
+                btn.disabled = false;
+            }
         }
 
         // РАССЫЛКА

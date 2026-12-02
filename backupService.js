@@ -1,14 +1,19 @@
 const Order = require('./models/Order');
 const BannedUser = require('./models/BannedUser');
+const Settings = require('./models/Settings');
+const PriceConfig = require('./models/PriceConfig');
 
 async function runBackup(bot) {
     try {
         const dateStr = new Date().toISOString().split('T')[0];
         
-        // Собираем все данные в один красивый объект
+        // Собираем все данные в один объект. Картинки (устаревшее imageBase64) не включаем:
+        // они раздувают файл, а у документов в Telegram лимит 50 МБ.
         const backupData = JSON.stringify({
-            orders: await Order.find(),
-            bans: await BannedUser.find()
+            orders: await Order.find().select('-imageBase64').lean(),
+            bans: await BannedUser.find().lean(),
+            settings: await Settings.find().lean(),
+            priceConfig: await PriceConfig.find().lean()
         }, null, 2);
 
         // Превращаем текст в буфер для отправки файлом (без сохранения на диск)

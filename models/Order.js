@@ -8,13 +8,20 @@ const orderSchema = new mongoose.Schema({
     characters: { type: String, default: "1" },
     background: { type: String, default: "None" },
     description: String,
-    imageBase64: String, 
-    status: { type: String, default: 'pending' }, 
+    // Референс хранится в Telegram (file_id фото, отправленного админу).
+    referenceFileId: { type: String, default: null },
+    // Устаревшее: старые заказы хранили картинку целиком. Новые сюда не пишут.
+    imageBase64: String,
+    status: { type: String, default: 'pending' },
     price: { type: Number, default: 0 },
     priceUah: Number,
     priceUsdt: Number,
     priceStars: Number,
     paymentMethod: String,
+    // До какого момента ждём оплату (ставится при переходе в awaiting_payment)
+    paymentDeadline: { type: Date, default: null },
+    // Когда клиент прислал чек (пока админ проверяет — заказ не протухает)
+    receiptSentAt: { type: Date, default: null },
     isUrgent: { type: Boolean, default: false },
     finalImageFileId: { type: String, default: null },
     rating: { type: Number, default: 0 },
@@ -22,5 +29,8 @@ const orderSchema = new mongoose.Schema({
     tipAmount: { type: Number, default: 0 },
     createdAt: { type: Date, default: Date.now }
 });
+
+orderSchema.index({ status: 1, createdAt: 1 });
+orderSchema.index({ userId: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Order', orderSchema);

@@ -10,15 +10,16 @@ const crypto = require('crypto');
 const multer = require('multer');
 const mongoose = require('mongoose');
 
-const { calculateOrderPrice, isValidOrderOptions } = require('./priceService');
+const {
+    calculateOrderPrice, isValidOrderOptions, getPublicPrices, getEditablePrices, normalizePriceUpdates, updatePriceConfig
+} = require('./priceService');
+const { getSettings, normalizeSettings, updateSettings } = require('./settingsService');
+const { notifyWaitlistMovement, declineUnpaidOrdersOf, ACTIVE_STATUSES } = require('./queueService');
+const { getUserT, escapeHtml } = require('./i18n');
 const Order = require('./models/Order');
 const BannedUser = require('./models/BannedUser');
-const User = require('./models/User'); 
-const Settings = require('./models/Settings');
-const ru = require('./locales/ru.json');
-const en = require('./locales/en.json');
 
-const upload = multer({ 
+const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 10 * 1024 * 1024 },
     fileFilter: (req, file, cb) => {
@@ -31,18 +32,13 @@ const upload = multer({
     }
 });
 
-async function getUserT(userId) {
-    const user = await User.findOne({ userId });
-    const lang = user ? user.lang : 'ru';
-    return (key, params = {}) => {
-        let text = (lang === 'en' ? en : ru)[key] || ru[key] || key;
-        for (const [k, v] of Object.entries(params)) text = text.replace(`{${k}}`, v);
-        return text;
-    };
-}
-
 // Сколько живёт initData Mini App. Дольше — считаем перехваченным/устаревшим.
 const INIT_DATA_MAX_AGE_SEC = 24 * 60 * 60;
+const MAX_DESCRIPTION_LENGTH = 2000;
+const MAX_REVIEW_LENGTH = 1000;
+const MAX_TIP_STARS = 10000;
+const TELEGRAM_CAPTION_LIMIT = 1024;
+const BROADCAST_DELAY_MS = 50; // ~20 сообщений/сек, ниже лимита Telegram (30/сек)
 
 function verifyTelegramWebAppData(telegramInitData, botToken) {
     if (!telegramInitData || typeof telegramInitData !== 'string') return false;
@@ -66,24 +62,14 @@ function verifyTelegramWebAppData(telegramInitData, botToken) {
     return true;
 }
 
-function escapeHtml(str) {
-    return String(str ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-}
-
-const MAX_DESCRIPTION_LENGTH = 2000;
-const MAX_REVIEW_LENGTH = 1000;
-const MAX_TIP_STARS = 10000;
-
 function getUserFromInitData(initData) {
     try {
         const urlParams = new URLSearchParams(initData);
         return JSON.parse(urlParams.get('user'));
     } catch (e) { return null; }
 }
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 module.exports = function createServer(bot) {
     const app = express();
@@ -103,17 +89,66 @@ module.exports = function createServer(bot) {
         res.sendFile(path.join(__dirname, 'locales', `${lang}.json`));
     });
 
+    // Прайс для формы заказа: форма показывает цену по тем же числам, по которым считает сервер
+    app.get('/api/prices', async (req, res) => {
+        try {
+            res.set('Cache-Control', 'no-cache');
+            res.json(await getPublicPrices());
+        } catch (error) {
+            console.error('[API /api/prices] ОШИБКА:', error);
+            res.status(500).json({ error: 'Внутренняя ошибка сервера' });
+        }
+    });
+
+    // Уведомление админу о новом заказе. Возвращает file_id референса (если был), иначе null.
+    async function notifyAdminAboutOrder(order, imageBuffer) {
+        const urgentText = order.isUrgent ? `\n🚨 <b>СРОЧНЫЙ ЗАКАЗ (ВНЕ ОЧЕРЕДИ)</b> 🚨` : '';
+        const adminText =
+            `🚨 <b>НОВЫЙ ЗАКАЗ!</b>${urgentText}\n` +
+            `👤 Клиент: ${escapeHtml(order.username)}\n` +
+            `📐 Формат: ${escapeHtml(order.format)}\n` +
+            `🎨 Цвет: ${escapeHtml(order.color)}\n` +
+            `👥 Персонажей: ${escapeHtml(order.characters)}\n` +
+            `🏞 Фон: ${escapeHtml(order.background)}\n` +
+            `💰 Итоговая сумма: <b>${order.priceUah} UAH / ${order.priceUsdt} USDT / ${order.priceStars} ⭐️</b>\n` +
+            `📝 Описание: ${escapeHtml(order.description || '—')}`;
+
+        const keyboard = Markup.inlineKeyboard([
+            [Markup.button.callback('✅ Принять заказ', `accept_${order.id}`)],
+            [Markup.button.callback('❌ Отклонить', `decline_${order.id}`)],
+            [Markup.button.callback('⛔ ЗАБЛОКИРОВАТЬ ЮЗЕРА', `ban_${order.userId}_${order.id}`)]
+        ]);
+        const extra = { parse_mode: 'HTML', ...keyboard };
+
+        if (!imageBuffer) {
+            await bot.telegram.sendMessage(process.env.ADMIN_ID, adminText, extra);
+            return null;
+        }
+        // Подпись к фото ограничена 1024 символами — длинное ТЗ отправляем отдельным сообщением
+        let photoMsg;
+        if (adminText.length <= TELEGRAM_CAPTION_LIMIT) {
+            photoMsg = await bot.telegram.sendPhoto(process.env.ADMIN_ID, { source: imageBuffer }, { caption: adminText, ...extra });
+        } else {
+            photoMsg = await bot.telegram.sendPhoto(process.env.ADMIN_ID, { source: imageBuffer }, { caption: '🖼 Референс к заказу ниже' });
+            await bot.telegram.sendMessage(process.env.ADMIN_ID, adminText, { ...extra, reply_parameters: { message_id: photoMsg.message_id } });
+        }
+        return photoMsg.photo[photoMsg.photo.length - 1].file_id;
+    }
+
     app.post('/api/order', orderLimiter, upload.single('image'), async (req, res) => {
         try {
             const { format, color, characters, background, description, initData } = req.body;
-            const isUrgent = req.body.isUrgent === 'true'; 
-            
+            const isUrgent = req.body.isUrgent === 'true';
+
             if (!verifyTelegramWebAppData(initData, process.env.BOT_TOKEN)) {
                 return res.status(403).send('Невалидная подпись Telegram');
             }
-            
+
             const user = getUserFromInitData(initData);
             if (!user) return res.status(400).send('Ошибка пользователя');
+            const tClient = await getUserT(user.id);
+
+            if (await BannedUser.exists({ userId: user.id })) return res.status(403).send(tClient('msg_banned'));
 
             if (!isValidOrderOptions({ format, color, characters, background })) {
                 return res.status(400).send('Некорректные параметры заказа');
@@ -122,90 +157,72 @@ module.exports = function createServer(bot) {
                 return res.status(400).send(`Описание должно быть не длиннее ${MAX_DESCRIPTION_LENGTH} символов`);
             }
 
-            const existingActiveOrder = await Order.findOne({ 
-                userId: user.id, 
-                status: { $in: ['pending', 'awaiting_payment'] } 
+            const existingActiveOrder = await Order.exists({
+                userId: user.id,
+                status: { $in: ['pending', 'awaiting_payment'] }
             });
             if (existingActiveOrder) {
                 return res.status(429).send('У вас уже есть активная заявка на рассмотрении или оплате. Пожалуйста, дождитесь ее обработки.');
             }
 
             const prices = await calculateOrderPrice({ format, color, characters, background, isUrgent });
-            const tClient = await getUserT(user.id);
-            const isBanned = await BannedUser.findOne({ userId: user.id });
-            if (isBanned) return res.status(403).send(tClient('msg_banned'));
 
-            let imageBuffer = null;
-            let imageBase64 = null;
-            let isSafeContent = true;
-
-            if (req.file) {
-                imageBuffer = req.file.buffer;
-                imageBase64 = `data:${req.file.mimetype};base64,${imageBuffer.toString('base64')}`;
-
+            const imageBuffer = req.file ? req.file.buffer : null;
+            if (imageBuffer) {
                 const form = new FormData();
                 form.append('media', imageBuffer, { filename: 'reference.jpg' });
-                form.append('models', 'nudity,gore'); 
+                form.append('models', 'nudity,gore');
                 form.append('api_user', process.env.SIGHTENGINE_USER);
                 form.append('api_secret', process.env.SIGHTENGINE_SECRET);
 
                 try {
                     const response = await axios.post('https://api.sightengine.com/1.0/check.json', form, { headers: form.getHeaders() });
                     if (response.data.status === 'success' && (response.data.nudity.safe < 0.5 || response.data.gore.prob > 0.5)) {
-                        isSafeContent = false;
+                        return res.status(400).send(tClient('msg_nsfw'));
                     }
-                } catch (err) { 
-                    console.error("⚠️ [Sightengine API] Ошибка проверки фото:", err.response ? err.response.data : err.message); 
+                } catch (err) {
+                    console.error("⚠️ [Sightengine API] Ошибка проверки фото:", err.response ? err.response.data : err.message);
                 }
             }
 
-            if (!isSafeContent) return res.status(400).send(tClient('msg_nsfw'));
-
-            const newOrder = new Order({
+            const newOrder = await Order.create({
                 userId: user.id,
                 username: user.username ? `@${user.username}` : user.first_name,
-                format: format,
-                color: color,
-                characters: characters,
-                background: background,
-                description: description,
-                imageBase64: imageBase64,
+                format, color, characters, background, description,
                 price: prices.uah,
                 priceUah: prices.uah,
                 priceUsdt: prices.usdt,
                 priceStars: prices.stars,
-                isUrgent: isUrgent,
+                isUrgent,
                 status: 'pending'
             });
-            await newOrder.save();
 
-            const urgentText = isUrgent ? `\n🚨 **СРОЧНЫЙ ЗАКАЗ (ВНЕ ОЧЕРЕДИ)** 🚨` : '';
-            const adminText = `🚨 **НОВЫЙ ЗАКАЗ!**${urgentText}\n👤 Клиент: ${newOrder.username}\n📐 Формат: ${format}\n🎨 Цвет: ${color}\n👥 Персонажей: ${characters}\n🏞 Фон: ${background}\n💰 Итоговая сумма: **${prices.uah} UAH / ${prices.usdt} USDT**\n📝 Описание: ${description}`;
-            
-            const keyboard = Markup.inlineKeyboard([
-                [Markup.button.callback('✅ Принять заказ', `accept_${newOrder._id}`)],
-                [Markup.button.callback('❌ Отклонить', `decline_${newOrder._id}`)],
-                [Markup.button.callback('⛔ ЗАБЛОКИРОВАТЬ ЮЗЕРА', `ban_${user.id}_${newOrder._id}`)]
-            ]);
-
-            if (imageBuffer) {
-                await bot.telegram.sendPhoto(process.env.ADMIN_ID, { source: imageBuffer }, { caption: adminText, ...keyboard });
-            } else {
-                await bot.telegram.sendMessage(process.env.ADMIN_ID, adminText, keyboard);
+            // Если художница не получила заявку, заказ не должен висеть «на рассмотрении» и блокировать клиента
+            try {
+                const referenceFileId = await notifyAdminAboutOrder(newOrder, imageBuffer);
+                if (referenceFileId) await Order.updateOne({ _id: newOrder._id }, { referenceFileId });
+            } catch (notifyError) {
+                console.error('[API /api/order] Не удалось уведомить админа, заказ откатывается:', notifyError.message);
+                await Order.deleteOne({ _id: newOrder._id });
+                return res.status(502).send(tClient('order_failed'));
             }
 
-            await bot.telegram.sendMessage(user.id, tClient('msg_order_sent'));
+            try {
+                await bot.telegram.sendMessage(user.id, tClient('msg_order_sent'));
+            } catch (e) {
+                console.error(`[API /api/order] Не удалось написать клиенту ${user.id}:`, e.message);
+            }
             res.sendStatus(200);
-        } catch (error) { 
+        } catch (error) {
             console.error('[API /api/order] КРИТИЧЕСКАЯ ОШИБКА:', error);
-            res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже'); 
+            res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже');
         }
     });
 
     // Заказ, на который пользователь из initData может оставить отзыв/чаевые
     async function findOwnCompletedOrder(orderId, user) {
         if (!user || !mongoose.isValidObjectId(orderId)) return null;
-        const order = await Order.findById(orderId);
+        const order = await Order.findById(orderId).select('-imageBase64');
         if (!order || order.userId !== user.id || order.status !== 'completed') return null;
         return order;
     }
@@ -238,12 +255,10 @@ module.exports = function createServer(bot) {
         }
     });
 
-    // --- ОБНОВЛЕННАЯ ЛОГИКА ОТЗЫВА С КРАСИВЫМ ТЕКСТОМ ---
     app.post('/api/review', reviewLimiter, async (req, res) => {
         try {
-            // Добавили получение isAnonymous из req.body
             const { orderId, isAnonymous, initData } = req.body;
-            
+
             if (!verifyTelegramWebAppData(initData, process.env.BOT_TOKEN)) return res.status(403).send('Запрещено');
 
             const rating = Number(req.body.rating);
@@ -257,15 +272,16 @@ module.exports = function createServer(bot) {
             // Атомарно: отзыв сохраняется только если его ещё не было (защита от двойной отправки)
             const updated = await Order.findOneAndUpdate(
                 { _id: order._id, rating: { $in: [0, null] } },
-                { rating, reviewText: text }
+                { rating, reviewText: text },
+                { returnDocument: 'after' }
             );
             if (!updated) return res.status(400).send('Вы уже оставили отзыв!');
 
             const activeStars = '⭐️'.repeat(rating);
             const inactiveStars = '🌑'.repeat(5 - rating);
             const reviewContent = text ? `<i>«${escapeHtml(text)}»</i>` : '<i>Без текста</i>';
-            const tipSection = (order.tipAmount && order.tipAmount > 0) 
-                ? `\n💖 <b>Чаевые художнику:</b> + ${order.tipAmount} ⭐️ Stars\n` 
+            const tipSection = (updated.tipAmount && updated.tipAmount > 0)
+                ? `\n💖 <b>Чаевые художнику:</b> + ${updated.tipAmount} ⭐️ Stars\n`
                 : '';
 
             // Если галочка нажата, прячем реальный юзернейм
@@ -288,8 +304,8 @@ ${tipSection}
             `.trim();
 
             const targetChatId = process.env.REVIEWS_CHANNEL_ID || process.env.ADMIN_ID;
-            
-            await bot.telegram.sendMessage(targetChatId, messageHtml, { 
+
+            await bot.telegram.sendMessage(targetChatId, messageHtml, {
                 parse_mode: 'HTML'
             });
 
@@ -300,6 +316,9 @@ ${tipSection}
         }
     });
 
+    // ==========================================
+    // АДМИНКА
+    // ==========================================
     const checkAdmin = (req, res, next) => {
         const { initData } = req.body;
         if (!verifyTelegramWebAppData(initData, process.env.BOT_TOKEN)) {
@@ -312,61 +331,100 @@ ${tipSection}
         next();
     };
 
+    // Сумма выручки по завершённым заказам (опционально — с фильтром по дате)
+    async function revenueTotals(match = {}) {
+        const [row] = await Order.aggregate([
+            { $match: { ...match, status: 'completed' } },
+            { $group: {
+                _id: null,
+                totalUah: { $sum: { $ifNull: ['$priceUah', { $ifNull: ['$price', 0] }] } },
+                totalUsdt: { $sum: { $ifNull: ['$priceUsdt', 0] } },
+                totalStars: { $sum: { $add: [{ $ifNull: ['$priceStars', 0] }, { $ifNull: ['$tipAmount', 0] }] } }
+            } }
+        ]);
+        return { totalUah: row?.totalUah || 0, totalUsdt: row?.totalUsdt || 0, totalStars: row?.totalStars || 0 };
+    }
+
     app.post('/api/admin/dashboard', checkAdmin, async (req, res) => {
         try {
-            const page = parseInt(req.body.page) || 1;
+            const page = Math.max(parseInt(req.body.page) || 1, 1);
             const limit = 50;
             const skip = (page - 1) * limit;
 
-            const orders = await Order.find().sort({ createdAt: -1 }).skip(skip).limit(limit);
-            const bannedDocs = await BannedUser.find({});
-            const bannedUsersList = [];
-            const bannedUsersIds = [];
-            
-            for (const b of bannedDocs) {
-                bannedUsersIds.push(b.userId);
-                const lastOrder = await Order.findOne({ userId: b.userId }).sort({ createdAt: -1 });
-                bannedUsersList.push({
-                    userId: b.userId,
-                    username: lastOrder ? lastOrder.username : 'Неизвестный',
-                    bannedAt: b.bannedAt
-                });
-            }
+            // Картинки в список не грузим — админка запрашивает референс отдельно при открытии заказа
+            const orders = await Order.find().select('-imageBase64').sort({ createdAt: -1 }).skip(skip).limit(limit).lean();
+            const legacyWithImage = new Set((await Order.find({
+                _id: { $in: orders.map(o => o._id) },
+                imageBase64: { $nin: [null, ''] }
+            }).select('_id').lean()).map(o => o._id.toString()));
+            for (const o of orders) o.hasReference = !!o.referenceFileId || legacyWithImage.has(o._id.toString());
 
-            const totalOrders = await Order.countDocuments();
-            const totalPages = Math.ceil(totalOrders / limit);
-            const waitlistCount = await Order.countDocuments({ status: 'waitlist' });
-            const activeCount = await Order.countDocuments({ status: { $in: ['accepted', 'awaiting_payment'] } });
-            const pendingCount = await Order.countDocuments({ status: 'pending' });
+            // Бан-лист + последний известный ник каждого — одним запросом вместо запроса на каждого
+            const bannedDocs = await BannedUser.find({}).lean();
+            const bannedUsersIds = bannedDocs.map(b => b.userId);
+            const lastNames = await Order.aggregate([
+                { $match: { userId: { $in: bannedUsersIds } } },
+                { $sort: { createdAt: -1 } },
+                { $group: { _id: '$userId', username: { $first: '$username' } } }
+            ]);
+            const nameById = new Map(lastNames.map(r => [r._id, r.username]));
+            const bannedUsersList = bannedDocs.map(b => ({
+                userId: b.userId,
+                username: nameById.get(b.userId) || 'Неизвестный',
+                bannedAt: b.bannedAt
+            }));
 
-            const completedOrders = await Order.find({ status: 'completed' });
-            let totalUah = 0;
-            let totalUsdt = 0;
-            let totalStars = 0;
-            
-            completedOrders.forEach(o => {
-                totalUah += (o.priceUah || o.price || 0);
-                totalUsdt += parseFloat(o.priceUsdt || 0);
-                totalStars += (o.priceStars || 0) + (o.tipAmount || 0);
+            const [totalOrders, waitlistCount, activeCount, pendingCount, totals] = await Promise.all([
+                Order.countDocuments(),
+                Order.countDocuments({ status: 'waitlist' }),
+                Order.countDocuments({ status: { $in: ACTIVE_STATUSES } }),
+                Order.countDocuments({ status: 'pending' }),
+                revenueTotals()
+            ]);
+
+            res.json({
+                orders, bannedUsersIds, bannedUsersList,
+                currentPage: page, totalPages: Math.ceil(totalOrders / limit),
+                stats: { totalOrders, waitlistCount, activeCount, pendingCount, ...totals }
             });
-
-            res.json({ 
-                orders, bannedUsersIds, bannedUsersList, 
-                currentPage: page, totalPages: totalPages, 
-                stats: { totalOrders, waitlistCount, activeCount, pendingCount, totalUah, totalUsdt, totalStars } 
-            });
-        } catch (error) { 
+        } catch (error) {
             console.error('[API /api/admin/dashboard] ОШИБКА:', error);
-            res.status(500).send('Внутренняя ошибка сервера'); 
+            res.status(500).send('Внутренняя ошибка сервера');
          }
+    });
+
+    // Референс заказа как картинка (новые — из Telegram по file_id, старые — из base64 в базе)
+    app.post('/api/admin/order/reference', checkAdmin, async (req, res) => {
+        try {
+            const { orderId } = req.body;
+            if (!mongoose.isValidObjectId(orderId)) return res.sendStatus(404);
+            const order = await Order.findById(orderId).select('referenceFileId imageBase64').lean();
+            if (!order) return res.sendStatus(404);
+
+            if (order.referenceFileId) {
+                const link = await bot.telegram.getFileLink(order.referenceFileId);
+                const file = await axios.get(link.href, { responseType: 'arraybuffer', timeout: 15000 });
+                res.set('Content-Type', 'image/jpeg');
+                return res.send(Buffer.from(file.data));
+            }
+            const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(order.imageBase64 || '');
+            if (m) {
+                res.set('Content-Type', m[1]);
+                return res.send(Buffer.from(m[2], 'base64'));
+            }
+            res.sendStatus(404);
+        } catch (error) {
+            console.error('[API /api/admin/order/reference] ОШИБКА:', error.message);
+            res.status(500).send('Не удалось загрузить референс');
+        }
     });
 
     app.post('/api/admin/statistics', checkAdmin, async (req, res) => {
         try {
-            const period = req.body.period || '7';
+            const period = req.body.period === 'all' ? 'all' : (['7', '30'].includes(String(req.body.period)) ? String(req.body.period) : '7');
             let dateQuery = {};
             let daysCount = 7;
-            
+
             if (period !== 'all') {
                 daysCount = parseInt(period);
                 const startDate = new Date();
@@ -374,15 +432,14 @@ ${tipSection}
                 dateQuery = { createdAt: { $gte: startDate } };
             }
 
-            const allOrders = await Order.find(dateQuery, 'status format color priceUah price priceUsdt priceStars tipAmount createdAt');
-            
-            let totalUah = 0, totalUsdt = 0, totalStars = 0;
+            const allOrders = await Order.find(dateQuery, 'status format priceUah price createdAt').lean();
+
             const statusCounts = {};
             const formatCounts = {};
             const revenueByDate = {};
 
             let datesLabel = [];
-            
+
             if (period !== 'all') {
                 datesLabel = [...Array(daysCount)].map((_, i) => {
                     const d = new Date();
@@ -395,22 +452,15 @@ ${tipSection}
             allOrders.forEach(o => {
                 statusCounts[o.status] = (statusCounts[o.status] || 0) + 1;
                 formatCounts[o.format] = (formatCounts[o.format] || 0) + 1;
-                
-                if (o.status === 'completed') {
-                    totalUah += (o.priceUah || o.price || 0);
-                    totalUsdt += parseFloat(o.priceUsdt || 0);
-                    totalStars += (o.priceStars || 0) + (o.tipAmount || 0);
 
+                if (o.status === 'completed') {
+                    const uah = o.priceUah || o.price || 0;
                     if (period !== 'all') {
-                        const dateObj = new Date(o.createdAt);
-                        const dateStr = dateObj.toISOString().split('T')[0];
-                        if (revenueByDate[dateStr] !== undefined) {
-                            revenueByDate[dateStr] += (o.priceUah || o.price || 0);
-                        }
+                        const dateStr = new Date(o.createdAt).toISOString().split('T')[0];
+                        if (revenueByDate[dateStr] !== undefined) revenueByDate[dateStr] += uah;
                     } else {
-                        const dateObj = new Date(o.createdAt);
-                        const monthStr = dateObj.toISOString().slice(0, 7); 
-                        revenueByDate[monthStr] = (revenueByDate[monthStr] || 0) + (o.priceUah || o.price || 0);
+                        const monthStr = new Date(o.createdAt).toISOString().slice(0, 7);
+                        revenueByDate[monthStr] = (revenueByDate[monthStr] || 0) + uah;
                     }
                 }
             });
@@ -420,83 +470,119 @@ ${tipSection}
             }
 
             res.json({
-                totals: { totalUah, totalUsdt, totalStars },
+                totals: await revenueTotals(dateQuery),
                 statusCounts,
                 formatCounts,
                 revenueByDate,
                 dates: datesLabel
             });
-        } catch (error) { 
+        } catch (error) {
             console.error('[API /api/admin/statistics] ОШИБКА:', error);
-            res.status(500).send('Внутренняя ошибка сервера'); 
+            res.status(500).send('Внутренняя ошибка сервера');
         }
     });
 
     app.post('/api/admin/order/delete', checkAdmin, async (req, res) => {
-        try { await Order.findByIdAndDelete(req.body.orderId); res.json({ success: true }); } 
-        catch (error) { 
+        try {
+            if (!mongoose.isValidObjectId(req.body.orderId)) return res.status(400).send('Некорректный ID');
+            const deleted = await Order.findByIdAndDelete(req.body.orderId).select('status');
+            res.json({ success: true });
+            // Удалили заказ, занимавший слот — двигаем очередь
+            if (deleted && ACTIVE_STATUSES.includes(deleted.status)) await notifyWaitlistMovement(bot);
+        } catch (error) {
             console.error('[API /api/admin/order/delete] ОШИБКА:', error);
-            res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже'); 
+            if (!res.headersSent) res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже');
         }
     });
 
     app.post('/api/admin/user/toggle-ban', checkAdmin, async (req, res) => {
         try {
-            const { targetUserId, ban } = req.body;
-            if (ban) await BannedUser.updateOne({ userId: targetUserId }, { userId: targetUserId }, { upsert: true });
-            else await BannedUser.deleteOne({ userId: targetUserId });
+            const targetUserId = Number(req.body.targetUserId);
+            if (!Number.isInteger(targetUserId) || targetUserId <= 0) return res.status(400).send('Некорректный ID');
+
+            if (req.body.ban === true) {
+                await BannedUser.updateOne({ userId: targetUserId }, { userId: targetUserId }, { upsert: true });
+                await declineUnpaidOrdersOf(bot, targetUserId);
+            } else {
+                await BannedUser.deleteOne({ userId: targetUserId });
+            }
             res.json({ success: true });
-        } catch (error) { 
+        } catch (error) {
             console.error('[API /api/admin/user/toggle-ban] ОШИБКА:', error);
-            res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже'); 
+            res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже');
         }
     });
 
     app.post('/api/admin/broadcast', checkAdmin, async (req, res) => {
         try {
-            const { text, imageBase64 } = req.body;
+            const text = typeof req.body.text === 'string' ? req.body.text : '';
+            const { imageBase64 } = req.body;
             let imageBuffer = null;
-            if (imageBase64) imageBuffer = Buffer.from(imageBase64.split(',')[1], 'base64');
+            if (typeof imageBase64 === 'string' && imageBase64.includes(',')) imageBuffer = Buffer.from(imageBase64.split(',')[1], 'base64');
+            if (!text && !imageBuffer) return res.status(400).send('Пустая рассылка');
+
+            // Рассылка с Markdown от админа: если разметка кривая, Telegram вернёт ошибку
+            // «can't parse entities» — тогда отправляем то же самое без разметки
+            const sendTo = async (uid, parseMode) => {
+                const extra = parseMode ? { parse_mode: parseMode } : {};
+                if (imageBuffer) return bot.telegram.sendPhoto(uid, { source: imageBuffer }, { caption: text, ...extra });
+                return bot.telegram.sendMessage(uid, text, extra);
+            };
 
             const uniqueUsers = await Order.distinct('userId');
             let successCount = 0;
-            let failCount = 0; 
-            
+            let failCount = 0;
+
             for (const uid of uniqueUsers) {
                 try {
-                    if (imageBuffer) await bot.telegram.sendPhoto(uid, { source: imageBuffer }, { caption: text, parse_mode: 'Markdown' });
-                    else await bot.telegram.sendMessage(uid, text, { parse_mode: 'Markdown' });
+                    try {
+                        await sendTo(uid, 'Markdown');
+                    } catch (e) {
+                        if (!/can't parse entities/i.test(e.description || e.message)) throw e;
+                        await sendTo(uid, null);
+                    }
                     successCount++;
                 } catch(e) {
                     failCount++;
                     console.error(`[Рассылка] Ошибка отправки юзеру ${uid}:`, e.message);
                 }
+                await sleep(BROADCAST_DELAY_MS);
             }
             res.json({ success: true, count: successCount, failCount: failCount });
-        } catch (error) { 
+        } catch (error) {
             console.error('[API /api/admin/broadcast] ОШИБКА:', error);
-            res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже'); 
+            res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже');
         }
     });
 
     app.post('/api/admin/settings', checkAdmin, async (req, res) => {
         try {
-            let setting = await Settings.findOne({ key: 'max_slots' });
-            res.json({ maxSlots: setting ? setting.value : 3 });
+            res.json({ settings: await getSettings(), prices: await getEditablePrices() });
         } catch (error) {
             console.error('[API /api/admin/settings] ОШИБКА:', error);
-            res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже'); 
+            res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже');
         }
     });
 
+    // { settings: { max_slots: 3, payment_card: '...' }, prices: { 'formats.avatar': 120, ... } }
     app.post('/api/admin/settings/update', checkAdmin, async (req, res) => {
         try {
-            const { maxSlots } = req.body;
-            await Settings.findOneAndUpdate({ key: 'max_slots' }, { value: parseInt(maxSlots) }, { upsert: true });
+            const { settings, prices } = req.body;
+            // Сначала проверяем всё, и только потом сохраняем — чтобы не сохранить половину
+            try {
+                normalizePriceUpdates(prices);
+                normalizeSettings(settings);
+            } catch (validationError) {
+                return res.status(400).send(validationError.message);
+            }
+            if (prices) await updatePriceConfig(prices);
+            if (settings) await updateSettings(settings);
             res.json({ success: true });
-        } catch (error) { 
+            // Могли увеличить число слотов — сразу двигаем очередь
+            if (settings && 'max_slots' in settings) await notifyWaitlistMovement(bot);
+        } catch (error) {
             console.error('[API /api/admin/settings/update] ОШИБКА:', error);
-            res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже'); 
+            if (!res.headersSent) res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже');
         }
     });
 

@@ -4,85 +4,79 @@
 Язык кода и комментариев — русский. Интерфейс двуязычный (ru/en).
 
 ## Стек и запуск
-- Node.js (CommonJS), **Telegraf 4.16**, **Express 5**, **Mongoose 9** (MongoDB), multer, axios, helmet, express-rate-limit.
-- `npm run dev` (nodemon) / `npm start` / `npm run prod` (pm2, имя `roni-bot`).
-- Порт **3000** задан в коде жёстко (`index.js`).
+- Node.js 24 (CommonJS), **Telegraf 4.16**, **Express 5**, **Mongoose 9** (MongoDB), multer, axios, form-data, helmet, express-rate-limit.
+- `npm run dev` (nodemon) / `npm start` / `npm run prod` (pm2, имя `roni-bot`, **только один инстанс**: блокировка очереди живёт в памяти процесса).
+- Порт: `PORT` из env, по умолчанию 3000.
 - Если задан `WEBHOOK_DOMAIN`, бот работает через webhook, иначе через long polling.
-- Тестов, линтера и сборки нет. Фронтенд — статические HTML с inline-JS, без бандлера.
+- Тестов в репозитории нет, линтера и сборки тоже. Фронтенд — статические HTML с inline-JS, без бандлера.
+- Mongoose 9: в `findOneAndUpdate` используем `{ returnDocument: 'after' }`, а не устаревшее `{ new: true }`.
 
 ## Переменные окружения (.env, в .gitignore)
-`BOT_TOKEN`, `MONGO_URI`, `ADMIN_ID` (один админ, сравнивается как строка), `REVIEWS_CHANNEL_ID`, `BACKUP_CHANNEL_ID`, `WEBAPP_URL` (база для Mini App ссылок), `SIGHTENGINE_USER`/`SIGHTENGINE_SECRET` (NSFW-фильтр референсов), `WEBHOOK_DOMAIN`.
+`BOT_TOKEN`, `MONGO_URI`, `ADMIN_ID` (один админ, сравнивается как строка), `REVIEWS_CHANNEL_ID`, `BACKUP_CHANNEL_ID`, `WEBAPP_URL` (база для ссылок Mini App), `SIGHTENGINE_USER`/`SIGHTENGINE_SECRET` (NSFW-фильтр референсов), `WEBHOOK_DOMAIN`, `PORT` (опционально).
+Всё, что художница должна менять сама (реквизиты, ссылки, прайс), лежит **не в env, а в базе**: см. «Настройки».
 
 ## Структура
 | Файл | Что делает |
 |---|---|
-| `index.js` | Точка входа: подключение к Mongo, запуск сервера, webhook/polling, автобэкапы |
-| `bot.js` | Вся логика бота: антиспам-middleware, i18n (`ctx.t`), сцены (оплата чеком, свои чаевые, загрузка готового арта), меню, админские callback-кнопки, Stars-платежи |
-| `server.js` | Express API для Mini App: `/api/order` (multer + Sightengine), `/api/review`, `/api/tip-invoice`, `/api/admin/*` (dashboard, statistics, delete, toggle-ban, broadcast, settings) |
-| `priceService.js` | Серверный расчёт цены по `PriceConfig` (UAH → USDT/Stars) |
-| `backupService.js` | Раз в сутки и при старте отправляет JSON-дамп заказов и банов документом в `BACKUP_CHANNEL_ID` |
-| `models/` | `Order`, `User` (язык), `BannedUser`, `Settings` (key/value, сейчас только `max_slots`), `Session` (хранилище сессий Telegraf), `PriceConfig` (прайс, один документ) |
-| `locales/ru.json`, `en.json` | Тексты бота и Mini App (ключи совпадают). Плейсхолдеры `{name}` |
-| `public/index.html` | Mini App: форма заказа |
+| `index.js` | Точка входа: Mongo, сервер, webhook/polling, автобэкапы, задача таймаута оплаты, `unhandledRejection` |
+| `bot.js` | Логика бота: middleware (антиспам → язык → бан), сцены (чек об оплате, свои чаевые, загрузка готового арта), меню, админские и клиентские кнопки, Stars |
+| `server.js` | Express API для Mini App: `/api/prices`, `/api/order`, `/api/review`, `/api/tip-invoice`, `/api/admin/*` |
+| `queueService.js` | Очередь: слоты, `withQueueLock`, продвижение листа ожидания, таймаут неоплаченных, общая логика бана |
+| `priceService.js` | Прайс: расчёт цены, белый список значений формы, отдача в форму, редактирование из админки |
+| `settingsService.js` | Настройки key/value (`SETTINGS_SCHEMA`) с валидацией |
+| `i18n.js` | `makeT`, `getUserT`, `escapeHtml`, определение языка — общие для бота и сервера |
+| `backupService.js` | Раз в сутки и при старте отправляет JSON-дамп (заказы без картинок, баны, настройки, прайс) в `BACKUP_CHANNEL_ID` |
+| `models/` | `Order`, `User` (язык), `BannedUser`, `Settings`, `Session` (сессии Telegraf), `PriceConfig` (один документ) |
+| `locales/ru.json`, `en.json` | Тексты; **HTML-разметка** (`<b>`, `<code>`), плейсхолдеры `{name}` |
+| `public/index.html` | Mini App: форма заказа (цены берёт из `/api/prices`) |
 | `public/review.html` | Mini App: отзыв + чаевые Stars (`?orderId=&lang=`) |
-| `public/admin.html` | Mini App: админка (заказы, статистика на Chart.js, ЧС, рассылка, слоты) |
+| `public/admin.html` | Mini App: админка (заказы, статистика на Chart.js, ЧС, рассылка, настройки) |
+
+## Настройки (админка → вкладка «Настройки»)
+- `Settings` (`settingsService.js`): `max_slots`, `payment_timeout_hours`, `payment_card`, `usdt_wallet`, `social_telegram`, `social_instagram`, `reviews_channel_url`, `rules_channel`, `banner_url`. Ссылки принимаются только с `https://`.
+- `PriceConfig` (`priceService.js` → `EDITABLE_FIELDS`): цены форматов, покраса и фона, множители персонажей, срочности и курсы.
+- Новая настройка: добавь ключ в `SETTINGS_SCHEMA` и поле в `SETTINGS_SECTIONS` в admin.html.
+- Пустые реквизиты: соответствующий способ оплаты отвечает клиенту «реквизиты не указаны». Пустые соцсети: кнопки не показываются. Пустой `rules_channel`: `/post_rules` не публикует пост, а подсказывает, что заполнить.
+- Картинки портфолио — константа `PORTFOLIO` в bot.js. Те же три ссылки продублированы в `index.html` (portfolio-slider).
 
 ## Жизненный цикл заказа (`Order.status`)
-`pending` → (админ: accept) → `awaiting_payment`, или `waitlist`, если занято `max_slots` слотов (срочные заказы обходят лимит)
-→ клиент выбирает способ оплаты: UAH/USDT (скрин чека → админ подтверждает) или Stars (автоматически)
-→ `accepted` (в работе) → админ жмёт «Арт готов», загружает фото → `completed` → клиенту уходит кнопка review.html.
-Также бывают статусы `declined` и `cancelled_by_client`. Слоты занимают статусы `accepted` и `awaiting_payment`.
-При `completed` или отмене заказа из waitlist вызывается `notifyWaitlistMovement()`: следующий заказ из очереди переходит в `awaiting_payment`.
+`pending` → (админ: accept) → `awaiting_payment` (+ `paymentDeadline`) или `waitlist`, если слоты заняты (срочные обходят лимит)
+→ клиент платит: UAH/USDT (скрин чека → `receiptSentAt`, `paymentMethod` → админ подтверждает) или Stars (автоматически)
+→ `accepted` → «Арт готов» + фото → `completed` → клиенту уходит кнопка review.html.
+- Слоты занимают `ACTIVE_STATUSES` = `accepted`, `awaiting_payment`.
+- Не оплатил за `payment_timeout_hours` и не прислал чек → `expired` (задача раз в 10 минут, `expireUnpaidOrders`). Отклонённый чек перезапускает таймер.
+- Освобождение слота (completed / expired / удаление / бан / рост `max_slots`) → `notifyWaitlistMovement` продвигает очередь, пока есть свободные слоты.
+- Прочие статусы: `declined`, `cancelled_by_client`.
+- Оплата Stars, пришедшая в момент просрочки (`expired`), всё равно засчитывается.
 
-Авторизация Mini App: `verifyTelegramWebAppData(initData)` (HMAC от BOT_TOKEN), для админских эндпоинтов дополнительно `user.id === ADMIN_ID` (`checkAdmin`).
+Референс: картинка из формы отправляется админу, в заказе хранится `referenceFileId` (file_id в Telegram). Старые заказы хранят `imageBase64`. Админка подгружает референс отдельно через `/api/admin/order/reference`; в списке заказов и в бэкапе картинок нет.
 
 ## Конвенции
-- Тексты для клиента берутся из `locales/*.json` через `ctx.t()` / `getUserT(userId)`. Сообщения админу захардкожены на русском.
-- Новый ключ локали добавляй **в оба** файла.
-- Callback data: `<action>_<orderId>` (`accept_`, `decline_`, `ban_<userId>_<orderId>`, `method_uah_`, `confirm_payment_`, `finish_` …). Регэкспы в `bot.action` не заякорены, поэтому следи, чтобы новые префиксы не пересекались со старыми.
-- `getUserT` и функция перевода продублированы в `bot.js` и `server.js`.
+- Тексты для клиента — только через `locales/*.json` и `ctx.t()` / `getUserT(userId)` из `i18n.js`. Новый ключ добавляй **в оба** файла. Сообщения админу захардкожены на русском.
+- **Все** сообщения бота отправляются с `parse_mode: 'HTML'`. Пользовательский текст оборачивай в `escapeHtml`. Markdown в боте не используем. Исключение — рассылка: это текст админа в Markdown, и при ошибке разбора он уходит без разметки.
+- Подпись к фото в Telegram ограничена 1024 символами. Длинный текст отправляй отдельным сообщением (см. `notifyAdminAboutOrder`, `ordersHandler`).
+- Callback data: `<action>_<orderId>`. Регэкспы `bot.action` заякорены: `/^prefix_(.+)$/`.
 - **Безопасность (обязательно для новых хендлеров):**
-  - Админская callback-кнопка — только через `adminOnly(handler)` (bot.js). Кнопке самой по себе доверять нельзя: callback_data подделывается.
-  - Клиентская кнопка с orderId — заказ берём через `findOwnOrder(ctx, id, [статусы])`, а не `Order.findById`.
-  - Регэкспы `bot.action` заякорены: `/^prefix_(.+)$/`.
-  - Смена статуса, которая не должна сработать дважды (оплата, отзыв), — атомарно через `findOneAndUpdate({ _id, status: ожидаемый }, ...)`.
-  - Пользовательский текст в HTML-сообщениях Telegram — через `escapeHtml` (server.js), в admin.html — через `esc()` перед `innerHTML`.
-  - Значения формы заказа валидируются белым списком в `priceService.js` (`FORMAT_KEYS` и т.д.). Новую опцию в форме добавляй и туда.
-  - Stars: `pre_checkout_query` проверяет владельца, статус и сумму заказа до списания.
-  - Не-await'енные промисы (`ctx.answerCbQuery()`) страхует `process.on('unhandledRejection')` в index.js, но в новом коде лучше `await` или `.catch()`.
+  - Админская callback-кнопка — только через `adminOnly(handler)`: callback_data можно подделать.
+  - Клиентская кнопка с orderId — заказ берём через `findOwnOrder(ctx, id, [статусы])`.
+  - Смена статуса, которая не должна сработать дважды, — атомарно: `findOneAndUpdate({ _id, status: ожидаемый }, ...)`.
+  - Всё, что считает слоты или двигает очередь, — внутри `withQueueLock` (queueService). Внутри блокировки вызывай `promoteWaitlistUnlocked`, а не `notifyWaitlistMovement`, иначе будет дедлок.
+  - Значения формы заказа проверяются белым списком в `priceService.js` (`FORMAT_KEYS` и т.д.). Новую опцию формы добавляй туда.
+  - В admin.html пользовательские данные проходят через `esc()` перед `innerHTML`.
+  - Stars: `pre_checkout_query` до списания проверяет владельца, статус и сумму заказа.
+  - Новый код: `await` или `.catch()` у промисов. `unhandledRejection` в index.js — только страховка.
+
+## Как тестировать
+Интеграционного теста в репозитории нет. В сессии 2026-12-02 логику проверяли одноразовым скриптом на `mongodb-memory-server` (MongoDB в памяти, ~780 МБ скачивается при первом запуске) с подменой `Telegram.prototype.callApi`: 50 сценариев (очередь, таймауты, гонки, бан, прайс, безопасность). **Боевую базу из `.env` для тестов не использовать.** Mini App страницы руками в Telegram не проверялись.
 
 ## Текущее состояние (на 2026-12-02)
-- `4b0b487` — закоммичена вся прошлая работа (мультивалюта, PriceConfig, оплата Stars, бэкап в Telegram, редизайн Mini App, `/post_rules`).
-- Следующий коммит — исправление уязвимостей из аудита: `adminOnly` на админских кнопках, проверка владельца заказа, XSS в админке, `bot.catch` + `unhandledRejection`, `auth_date` и constant-time сравнение initData, валидация заказа, отзыва и чаевых, проверка суммы в `pre_checkout_query`, атомарные смены статусов, корректное сопоставление значений формы с `PriceConfig` (раньше сервер всегда считал «Full body + скетч»).
-- Старые бэкапы с данными клиентов (`backups/*.json`) остаются в **git-истории**. Если репозиторий станет публичным, их нужно вычистить (git filter-repo).
+- `4b0b487` — прошлая работа (мультивалюта, PriceConfig, Stars, редизайн Mini App).
+- `aa1118e` — исправление уязвимостей из аудита.
+- Следующий коммит закрывает остальной бэклог: прайс с сервера и его редактор в админке, таймаут оплаты (`expired`), референсы в Telegram вместо base64, HTML вместо Markdown, откат заказа при сбое уведомления, блокировка очереди, `paymentMethod` для UAH/USDT, настройки вместо заглушек, бан во всём боте, i18n.js, техдолг (form-data, PORT, onLaunch, N+1, лишние записи сессий).
 
-## Известные проблемы (backlog, по приоритету)
-Найдены при аудите 2026-12-02. Исправленное удаляй.
-
-### Важно
-1. **Цены на клиенте захардкожены** (`data-price` в index.html, `1.5`, курсы `41.5` / `0.85`, а на сервере `0.90`). Сервер считает правильно, но показанная клиенту цена может разойтись с `PriceConfig` (особенно в Stars). Нужен эндпоинт, отдающий `PriceConfig` в форму, и UI в админке для прайса и курсов.
-2. Заказ в статусе `awaiting_payment` без оплаты занимает слот бесконечно, таймаута нет.
-3. Референс хранится base64 прямо в `Order`. Dashboard отдаёт 50 заказов вместе с картинками, бэкап раздувается, а у документов в Telegram лимит 50 МБ.
-4. Markdown parse_mode используется вместе с пользовательским текстом (description, username с `_`) в `editMessageSafe`, списке заказов и некоторых сообщениях. Отсюда ошибки «can't parse entities». Лучше перевести всё на HTML + escapeHtml. Админское уведомление о новом заказе идёт без parse_mode, поэтому `**` видны буквально.
-5. Если уведомление админу не ушло, заказ уже сохранён как `pending`, и клиент не может создать новый.
-6. `accept_` считает слоты не атомарно: при параллельных нажатиях лимит можно превысить (админ один, риск низкий).
-7. Способ оплаты UAH/USDT хранится только в сессии и не пишется в `Order.paymentMethod` (для Stars пишется).
-
-### Заглушки, которые нужно заменить перед продом
-- Номер карты `5375 0000…` и USDT-кошелёк `TXXX…` в `locales/*.json`.
-- Соцсети (`t.me/ArtChannel`, `instagram.com/ArtistGram`), портфолио (`placehold.co`), баннер с unsplash в `bot.js`.
-- `/post_rules` шлёт в `@fdsfeqeqwdxzc`, ссылка `https://t.me/отзыв`. Цены в подписях портфолио захардкожены.
-
-### Мелочи / техдолг
-- `form-data` используется, но не указан в `package.json` (подтягивается транзитивно через axios).
-- В Telegraf 4.16 `bot.launch()` резолвится только при остановке бота, поэтому лог «Бот успешно запущен» не печатается. `setWebhook` не await/catch.
-- N+1 запросы при сборке списка банов в dashboard. Сессии пишутся в Mongo на каждый апдейт.
-- Забаненный пользователь может пользоваться ботом, бан проверяется только в `/api/order`.
-- `t()` заменяет только первое вхождение плейсхолдера.
-
-## Сильные стороны (не ломать)
-- Проверка подписи initData на всех API, rate limit на заказы и отзывы, helmet, лимит и фильтр MIME в multer.
-- NSFW-фильтр референсов (Sightengine), антиспам-middleware в боте.
-- Персистентные сессии в Mongo, поэтому сцены переживают рестарт.
-- Продуманный UX: очередь с автопродвижением, срочные заказы, три способа оплаты, Stars без провайдера, отзывы в канал, чаевые, i18n с автоопределением языка, тёмная тема и haptics в Mini App, клиентское сжатие картинок до 1000px.
-- Ежедневный офсайт-бэкап в Telegram-канал.
+## Открытые вопросы / backlog
+1. **Старые бэкапы с данными клиентов** (`backups/*.json`) остаются в git-истории, а репозиторий лежит на GitHub (`nerkean/ronicab-bot`). Чтобы их убрать, нужен `git filter-repo` и force push. Это решает пользователь.
+2. **Sightengine fail-open:** если API проверки недоступен или ключи неверны, референс принимается без проверки (так было всегда). Решить: пропускать или отклонять.
+3. После деплоя художнице нужно заполнить настройки: карта, кошелёк, ссылки, канал для `/post_rules`. До этого оплата картой и USDT недоступна.
+4. Контакт `@ronicab` в посте `/post_rules` захардкожен.
+5. Старые заказы с `imageBase64` остаются в базе: в бэкап не попадают, в админке отображаются. При желании можно мигрировать их в Telegram или удалить.

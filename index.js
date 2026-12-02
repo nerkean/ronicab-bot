@@ -1,13 +1,17 @@
 require('dotenv').config();
 const mongoose = require('mongoose');
-const bot = require('./bot');         
-const createServer = require('./server'); 
+const bot = require('./bot');
+const createServer = require('./server');
 const { startAutoBackups } = require('./backupService');
+const { startPaymentExpiryJob } = require('./queueService');
+
+const PORT = Number(process.env.PORT) || 3000;
 
 mongoose.connect(process.env.MONGO_URI)
     .then(() => {
         console.log('✅ База данных MongoDB подключена');
         startAutoBackups(bot);
+        startPaymentExpiryJob(bot);
     })
     .catch(err => console.error('❌ Ошибка подключения к БД:', err));
 
@@ -15,21 +19,26 @@ const app = createServer(bot);
 
 if (process.env.WEBHOOK_DOMAIN) {
     const webhookPath = `/telegraf/${bot.secretPathComponent()}`;
-    
+
     app.use(bot.webhookCallback(webhookPath));
-    bot.telegram.setWebhook(`${process.env.WEBHOOK_DOMAIN}${webhookPath}`);
-    
-    app.listen(3000, () => {
-        console.log(`✅ Веб-сервер запущен на порту 3000`);
-        console.log(`🚀 Бот работает в режиме WEBHOOKS`);
+
+    app.listen(PORT, async () => {
+        console.log(`✅ Веб-сервер запущен на порту ${PORT}`);
+        try {
+            await bot.telegram.setWebhook(`${process.env.WEBHOOK_DOMAIN}${webhookPath}`);
+            console.log(`🚀 Бот работает в режиме WEBHOOKS`);
+        } catch (e) {
+            console.error('❌ Не удалось установить webhook:', e.message);
+        }
     });
 } else {
-    app.listen(3000, () => {
-        console.log('✅ Веб-сервер запущен на порту 3000');
-        
-        bot.launch().then(() => {
-            console.log('🤖 Бот успешно запущен');
-        });
+    app.listen(PORT, () => {
+        console.log(`✅ Веб-сервер запущен на порту ${PORT}`);
+
+        // В Telegraf 4.16 промис launch() резолвится только при остановке бота,
+        // поэтому «запущен» логируем в колбэке onLaunch
+        bot.launch(() => console.log('🤖 Бот успешно запущен (long polling)'))
+            .catch(e => console.error('❌ Бот остановился с ошибкой:', e.message));
     });
 }
 
