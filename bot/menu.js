@@ -143,11 +143,18 @@ module.exports = function register(bot) {
 
             const extra = { parse_mode: 'HTML', ...Markup.inlineKeyboard(keyboard) };
             // Подпись к фото ограничена 1024 символами, длинное ТЗ отправляем текстом
+            let sentAsPhoto = false;
             if (order.status === 'completed' && order.finalImageFileId && orderText.length <= 1024) {
-                await ctx.replyWithPhoto(order.finalImageFileId, { caption: orderText, ...extra });
-            } else {
-                await ctx.reply(orderText, extra);
+                try {
+                    await ctx.replyWithPhoto(order.finalImageFileId, { caption: orderText, ...extra });
+                    sentAsPhoto = true;
+                } catch (e) {
+                    // file_id привязан к боту: после смены токена (или в dev на копии базы) Telegram его не примет.
+                    // Битое фото не должно скрывать остальные заказы — показываем карточку текстом.
+                    console.warn(`[Мои заказы] Фото арта #${order.id.slice(-6)} не отправилось: ${e.message}`);
+                }
             }
+            if (!sentAsPhoto) await ctx.reply(orderText, extra);
         }
     };
 

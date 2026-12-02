@@ -79,6 +79,24 @@ axios.get = async (url) => {
     await text(401, '📦 Мои заказы');
     check('«Мои заказы»: строка «Готовность до»', /Готовность до:<\/b> /.test(textOf(lastTo(401))) && textOf(lastTo(401)).includes(dueRu));
 
+    // Битый file_id готового арта (чужой бот / сменился токен) не должен ронять «Мои заказы»
+    await mk({ userId: 401, status: 'completed', finalImageFileId: 'BROKEN_FILE_ID', createdAt: new Date(Date.now() - DAY) });
+    const realCallApi = Telegram.prototype.callApi;
+    Telegram.prototype.callApi = async function (method, payload = {}) {
+        if (method === 'sendPhoto' && payload.photo === 'BROKEN_FILE_ID') {
+            const err = new Error('400: Bad Request: wrong file identifier/HTTP URL specified');
+            err.code = 400;
+            throw err;
+        }
+        return realCallApi.call(this, method, payload);
+    };
+    calls.length = 0;
+    await text(401, '📦 Мои заказы');
+    Telegram.prototype.callApi = realCallApi;
+    const cards = to(401, 'sendMessage').map(textOf);
+    check('Битое фото арта — карточка текстом, остальные заказы тоже показаны',
+        cards.some(t => /Завершен/.test(t)) && cards.some(t => /Готовность до/.test(t)), cards.length);
+
     // Английский клиент, оплата звёздами
     const o2 = await mk({ userId: 402, status: 'awaiting_payment' });
     await text(402, '/start'); // создаёт пользователя
