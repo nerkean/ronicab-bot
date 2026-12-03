@@ -24,6 +24,8 @@ const { isCommissionsOpen, subscribeToOpening, notifyOpenSubscribers } = require
 const { reportError } = require('./services/alertService');
 const { computeMetrics, buildOrdersCsv } = require('./services/analyticsService');
 const { updateUsdtRate } = require('./services/ratesService');
+const { getVacation } = require('./services/vacationService');
+const { kyivNow } = require('./services/digestService');
 const Order = require('./models/Order');
 const BannedUser = require('./models/BannedUser');
 const User = require('./models/User');
@@ -145,12 +147,12 @@ module.exports = function createServer(bot) {
     app.get('/api/prices', async (req, res) => {
         try {
             res.set('Cache-Control', 'no-cache');
-            const [prices, commissionsOpen, maxSlots, workDays, active] = await Promise.all([
-                getPublicPrices(), isCommissionsOpen(), getSetting('max_slots'), getSetting('work_days'), countActiveOrders()
+            const [prices, commissionsOpen, maxSlots, workDays, active, vacation] = await Promise.all([
+                getPublicPrices(), isCommissionsOpen(), getSetting('max_slots'), getSetting('work_days'), countActiveOrders(), getVacation()
             ]);
             // Очередь для формы: сколько мест свободно и примерный срок после оплаты
             const queue = { maxSlots, freeSlots: Math.max(maxSlots - active, 0), workDays, maxReferences: MAX_REFERENCES };
-            res.json({ ...prices, commissionsOpen, queue });
+            res.json({ ...prices, commissionsOpen, queue, vacation });
         } catch (error) {
             console.error('[API /api/prices] ОШИБКА:', error);
             res.status(500).json({ error: 'Внутренняя ошибка сервера' });
@@ -196,6 +198,16 @@ module.exports = function createServer(bot) {
         }
     });
 
+    // «📅 Нужно к 15 декабря» + предупреждение, если это раньше обычного срока работы
+    async function neededByLine(order) {
+        const [y, m, d] = order.neededBy.split('-').map(Number);
+        const date = new Date(Date.UTC(y, m - 1, d));
+        const human = date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+        const daysLeft = Math.round((date - Date.parse(kyivNow().date)) / 864e5);
+        const workDays = await getSetting('work_days');
+        return `📅 Нужно к <b>${human}</b>` + (daysLeft < workDays ? ` · ⚠️ это через ${daysLeft} дн., обычный срок — ${workDays}` : '');
+    }
+
     // Уведомление админу о новом заказе. Возвращает file_id референсов (пустой массив, если их нет).
     // Новый заказ: референсы уходят в хранилище (file_id → заказ), художнице — коротко + «Открыть в админке»
     async function notifyAdminAboutOrder(order, imageBuffers, referenceUnchecked = false) {
@@ -209,6 +221,7 @@ module.exports = function createServer(bot) {
         const note = client?.adminNote ? `📝 ${escapeHtml(client.adminNote.length > 120 ? client.adminNote.slice(0, 120) + '…' : client.adminNote)}` : '';
         await notifyAdminAboutOrderEvent(bot.telegram, order, '🆕 <b>Новый заказ</b>', [
             `💰 <b>${order.priceUah} ₴</b>${order.isUrgent ? ' · 🚨 <b>срочный</b>' : ''}${refs ? ' · ' + refs : ''}`,
+            order.neededBy ? await neededByLine(order) : '',
             doneBefore ? `💜 Постоянный клиент: уже ${doneBefore} ${doneBefore === 1 ? 'заказ' : 'заказа(ов)'}` : '',
             note,
             referenceUnchecked ? '⚠️ <i>Референс не проверен NSFW-фильтром (сервис недоступен) — открывай осторожно</i>' : ''
@@ -240,6 +253,14 @@ module.exports = function createServer(bot) {
 
             if (!isValidOrderOptions({ format, color, characters, background })) {
                 return res.status(400).send('Некорректные параметры заказа');
+            }
+            // «Нужно к дате» (необязательно): YYYY-MM-DD, от завтра до года вперёд по Киеву
+            const neededBy = typeof req.body.neededBy === 'string' ? req.body.neededBy.trim() : '';
+            if (neededBy) {
+                const kyivIn = (days) => kyivNow(new Date(Date.now() + days * 864e5)).date;
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(neededBy) || isNaN(Date.parse(neededBy)) || neededBy < kyivIn(1) || neededBy > kyivIn(365)) {
+                    return res.status(400).send(tClient('order_needed_by_invalid'));
+                }
             }
             if (typeof description !== 'string' || description.length > MAX_DESCRIPTION_LENGTH) {
                 return res.status(400).send(`Описание должно быть не длиннее ${MAX_DESCRIPTION_LENGTH} символов`);
@@ -279,6 +300,7 @@ module.exports = function createServer(bot) {
                 priceUsdt: prices.usdt,
                 priceStars: prices.stars,
                 isUrgent,
+                neededBy: neededBy || null,
                 status: 'pending'
             });
 
@@ -693,7 +715,7 @@ ${tipSection}
     // Кнопки на экране заказа. Каждое действие атомарно: двойное нажатие или устаревший экран не сработают дважды.
     const ORDER_ACTIONS = {
         accept: (o) => actions.acceptOrder(bot, o),
-        decline: (o) => actions.declineOrder(bot, o),
+        decline: (o, body) => actions.declineOrder(bot, o, body.reason),
         confirm_payment: (o) => actions.confirmPayment(bot, o),
         reject_payment: (o) => actions.rejectPayment(bot, o),
         due_date: (o, body) => actions.changeDueDate(bot, o, body.days),

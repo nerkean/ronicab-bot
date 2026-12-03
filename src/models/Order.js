@@ -31,10 +31,13 @@ const orderSchema = new mongoose.Schema({
     // Когда отправили напоминание «срок оплаты скоро истечёт» (сбрасывается при каждом новом дедлайне)
     paymentReminderSentAt: { type: Date, default: null },
     isUrgent: { type: Boolean, default: false },
+    neededBy: { type: String, default: null },          // «нужно к дате» от клиента, YYYY-MM-DD (необязательно)
     // Срок готовности: ставится при оплате (work_days), художница может изменить
     dueDate: { type: Date, default: null },
     dueReminderSentAt: { type: Date, default: null },   // напоминание художнице «завтра срок»
     overdueNotifiedAt: { type: Date, default: null },   // напоминание «срок прошёл»
+    declineReason: { type: String, default: null },    // причина отказа (DECLINE_REASONS), если художница её выбрала
+    progressPingAt: { type: Date, default: null },      // последнее «работа идёт» клиенту (первый раз — отсчёт без сообщения)
     // Этап скетча: художница присылает скетч, клиент одобряет или просит правки
     sketchFileId: { type: String, default: null },
     sketchStatus: { type: String, default: null },      // null | 'sent' | 'revision_requested' | 'approved'

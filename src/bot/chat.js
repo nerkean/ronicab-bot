@@ -7,6 +7,16 @@ const { getSetting } = require('../services/settingsService');
 const { CHAT_STATUSES, shortId, messageKind, relayMessage, rememberAdminMessages, findOrderByAdminMessage, setActiveChat, getActiveChat, adminReplyKeyboard, adminHeader, sendAdminOrderMessage, markDelivered } = require('../services/chatService');
 const { openAdminChat, sendQuickReply } = require('../services/orderActionsService');
 const { isAdmin, adminOnly, findOwnOrder } = require('./common');
+const { getVacation, formatVacationDate, claimAutoreply } = require('../services/vacationService');
+
+// Художница в отпуске — клиенту автоответ (не чаще раза в 12 ч). Сообщение до неё всё равно дошло.
+async function vacationAutoreply(ctx) {
+    const vacation = await getVacation();
+    if (!vacation || !(await claimAutoreply(ctx.from.id))) return;
+    const lines = [ctx.t('vacation_autoreply', { date: formatVacationDate(ctx.t, vacation.until) })];
+    if (vacation.note) lines.push(`<i>${escapeHtml(vacation.note)}</i>`);
+    await ctx.reply(lines.join('\n\n'), { parse_mode: 'HTML' });
+}
 
 // Клиент → художница
 async function relayFromClient(ctx) {
@@ -35,6 +45,7 @@ async function relayFromClient(ctx) {
     const ids = await relayMessage(ctx.telegram, msg, process.env.ADMIN_ID, adminHeader(order, label), adminReplyKeyboard(order));
     await rememberAdminMessages(order.id, ids);
     await markDelivered(ctx.telegram, ctx.chat.id, msg.message_id);
+    await vacationAutoreply(ctx);
 }
 
 // Художница → клиент

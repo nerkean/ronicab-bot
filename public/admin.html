@@ -240,6 +240,7 @@
         .due-row { display: flex; gap: 10px; margin-top: 10px; }
         .due-row input { flex: 1; min-width: 0; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); font-family: 'Inter'; font-size: 16px; outline: none; }
         .due-row input:focus { box-shadow: 0 0 0 2px var(--accent); }
+        .due-row select { flex: 1; min-width: 0; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); font-family: 'Inter'; font-size: 16px; outline: none; }
         .due-row button { width: auto; padding: 14px 18px; }
         .work-img { width: 100%; border-radius: 14px; margin: 0 0 14px; max-height: 340px; object-fit: contain; background: var(--card-bg); }
         #work-file { display: none; }
@@ -775,6 +776,7 @@
                 <div class="detail-row"><span>Что рисуем</span> ${esc(OPTION_NAMES[o.format] || o.format)}, ${esc(OPTION_NAMES[o.color] || o.color)}, персонажей: ${esc(o.characters || 1)}, ${esc(OPTION_NAMES[o.background] || o.background || '—')}</div>
                 <div class="detail-row"><span>Сумма</span> <b>${esc(o.priceUah || o.price || 0)} ₴</b> · ${esc(o.priceUsdt ?? '—')} USDT · ${esc(o.priceStars ?? '—')} ⭐️${o.paymentMethod ? ` · оплата: ${esc(o.paymentMethod)}` : ''}</div>
                 <div class="detail-row"><span>Срочность</span> ${o.isUrgent ? '<b style="color:var(--warning)">⚡️ Да (Вне очереди)</b>' : 'Обычная'}</div>
+                ${o.neededBy ? `<div class="detail-row"><span>Нужно к</span> <b>${esc(new Date(o.neededBy + 'T00:00:00Z').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' }))}</b></div>` : ''}
                 ${o.dueDate ? `<div class="detail-row"><span>Срок</span> до ${esc(new Date(o.dueDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }))}</div>` : ''}
                 ${o.sketchStatus ? `<div class="detail-row"><span>Скетч</span> ${esc(SKETCH_STATUS[o.sketchStatus] || o.sketchStatus)} · правок: ${esc(o.sketchRevisions || 0)}</div>` : ''}
                 <div class="detail-row"><span>ТЗ / Описание</span> ${o.description ? esc(o.description) : '<i>Нет описания</i>'}</div>
@@ -895,7 +897,9 @@
             switch (o.status) {
                 case 'pending':
                     return box('🆕 Новая заявка', 'Примите заказ — клиенту уйдут способы оплаты. Если мест нет, он встанет в лист ожидания (срочный — вне очереди).',
-                        `<div class="work-btns two">${act('accept', 'fa-check', 'Принять', 'btn-success')}${act('decline', 'fa-xmark', 'Отклонить', 'btn-danger')}</div><div class="work-btns">${chat}</div>`);
+                        `<div class="work-btns two">${act('accept', 'fa-check', 'Принять', 'btn-success')}<button class="btn-primary btn-danger" data-work onclick="declineWithReason('${id}')"><i class="fa-solid fa-xmark"></i> Отклонить</button></div>` +
+                        `<div class="due-row"><select id="decline-reason" aria-label="Причина отказа">${DECLINE_REASONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>` +
+                        `<div class="work-btns">${chat}</div>`);
                 case 'waitlist':
                     return box('⏳ В листе ожидания', 'Заказ сам перейдёт к оплате, когда освободится место.', `<div class="work-btns">${chat}</div>`);
                 case 'awaiting_payment':
@@ -981,6 +985,20 @@
             };
             if (!CONFIRM_TEXT[action]) return run();
             tg.showConfirm(CONFIRM_TEXT[action], (ok) => { if (ok) run(); });
+        }
+
+        // Причина отказа уходит клиенту вежливым текстом на его языке (decline_reason_* в локалях)
+        const DECLINE_REASONS = [
+            ['', 'Причина отказа: без объяснения'],
+            ['style', 'Не мой стиль / не рисую такое'],
+            ['complex', 'Слишком сложно для этой цены'],
+            ['busy', 'Сейчас нет времени'],
+            ['content', 'Не беру такую тематику'],
+            ['references', 'Не хватает референсов / ТЗ']
+        ];
+        function declineWithReason(orderId) {
+            const reason = document.getElementById('decline-reason')?.value || '';
+            orderAction(orderId, 'decline', { reason });
         }
 
         function changeDue(orderId) {
@@ -1115,6 +1133,12 @@
                   hint: 'Срок готовности после оплаты, его видит клиент. По заказу можно изменить на экране заказа' },
                 { source: 'settings', key: 'free_revisions', label: 'Бесплатных правок скетча', type: 'number', step: 1,
                   hint: 'Дальше правки обсуждаются отдельно' },
+                { source: 'settings', key: 'progress_ping_days', label: 'Писать клиенту «работа идёт», раз в N дней', type: 'number', step: 1,
+                  hint: 'Чтобы клиент не волновался: «🖌 Работа идёт, срок — …». 0 — не писать. Не приходит в отпуске, после срока и пока клиент не ответил на скетч' },
+                { source: 'settings', key: 'vacation_until', label: 'В отпуске до (включительно)', type: 'date',
+                  hint: 'Пока идёт отпуск, в форме плашка «в отпуске до …», а клиентам в переписке — автоответ (раз в 12 ч). Сообщения всё равно приходят вам. Очистите поле — отпуск закончится' },
+                { source: 'settings', key: 'vacation_note', label: 'Пара слов клиентам на время отпуска', type: 'text',
+                  hint: 'Необязательно. Например: «Уехала на море, вернусь отдохнувшей 🌊»' },
                 { source: 'settings', key: 'daily_digest', label: 'Утренняя сводка в бот', type: 'checkbox',
                   hint: 'Раз в день: новые заявки, чеки на проверку, сроки. Если дел нет и в работе пусто — не приходит' },
                 { source: 'settings', key: 'digest_hour', label: 'Час сводки (по Киеву, 0–23)', type: 'number', step: 1 }
@@ -1158,6 +1182,8 @@
                   hint: '@username канала, бот должен быть в нём админом' },
                 { source: 'settings', key: 'banner_url', label: 'Картинка приветствия /start (ссылка)', type: 'text',
                   hint: 'Пусто — первая работа из портфолио' },
+                { source: 'settings', key: 'sketch_watermark', label: 'Водяной знак на скетче', type: 'text',
+                  hint: 'Полупрозрачный ник по диагонали, чтобы скетч не забрали без оплаты. Только латиница, например @ronicab. Пусто — без знака. Готовый арт уходит без знака' },
                 { source: 'settings', key: 'art_credit', label: 'Отметка в подписи к готовому арту', type: 'text',
                   hint: 'Например @ronicab: клиент увидит «если будете публиковать арт, отметьте @ronicab». Пусто — без этой строки' }
             ]}

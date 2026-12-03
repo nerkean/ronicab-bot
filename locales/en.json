@@ -252,5 +252,19 @@
 "web_example_btn": "💡 Example of a good description",
 "web_example_text": "Appearance: a girl with short pink hair, green eyes, freckles, a black hoodie with a cat\nPose: sitting and hugging her knees, looking at the viewer\nMood: sleepy, warm smile\nWhat it's for: Telegram avatar\nReferences: looks — 1st picture, pose — 2nd",
 "web_example_use": "Fill in using this plan",
-"btn_repeat": "🔁 Order another like this"
+"btn_repeat": "🔁 Order another like this",
+"vacation_autoreply": "🌴 The artist is on vacation until <b>{date}</b>. Your message has been delivered — she will reply as soon as she is back 💜",
+"web_vacation_title": "🌴 The artist is on vacation until {date}",
+"web_vacation_text": "You can still place an order, but replies and work will start after she is back.",
+"progress_ping": "🖌 Work on order <code>#{orderId}</code> is in progress! Due — <b>{date}</b>. If you want to clarify anything, just write here.",
+"order_declined_reason": "😔 Unfortunately, the artist can't take this order.",
+"decline_reason_style": "She doesn't draw this style or subject — the result wouldn't be as good as you deserve.",
+"decline_reason_complex": "The order is too complex for the chosen format. Try a larger format or fewer details — she'll be happy to see a new request.",
+"decline_reason_busy": "Right now she doesn't have time to do it well. Please try a bit later 💜",
+"decline_reason_content": "She doesn't take this kind of subject. Thanks for understanding!",
+"decline_reason_references": "There aren't enough references or details. Add pictures of the character and a detailed description, then send the request again.",
+"web_needed_by": "Needed by",
+"web_needed_by_desc": "Optional: if you need the art for a holiday or birthday",
+"web_needed_by_soon": "Usual time is {days} days after payment: for this date, better turn on “Urgent order”",
+"order_needed_by_invalid": "The “needed by” date must be from tomorrow and no more than a year ahead."
 }

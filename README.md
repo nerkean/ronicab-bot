@@ -50,7 +50,9 @@ test/                 ← автотесты
 | `priceService.js` | Прайс и расчёт цены |
 | `settingsService.js` | Настройки из админки |
 | `chatService.js` | Анонимная переписка |
-| `deadlineService.js` | Сроки готовности и напоминания художнице |
+| `deadlineService.js` | Сроки готовности, напоминания художнице и «🖌 Работа идёт» клиентам |
+| `vacationService.js` | Режим отпуска: плашка в форме и автоответ клиентам |
+| `watermarkService.js` | Водяной знак на скетче |
 | `commissionsService.js` | «Приём закрыт» и уведомление об открытии |
 | `ratesService.js` | Автокурс USDT с Монобанка |
 | `analyticsService.js` | Статистика и выгрузка заказов в CSV |

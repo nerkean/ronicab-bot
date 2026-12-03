@@ -2,6 +2,7 @@
 // Каждое возвращает { ok: true, order, message } или { ok: false, error } — текст для художницы.
 // Правила те же, что везде: смена статуса атомарно, слоты и очередь — под withQueueLock.
 const { Markup } = require('telegraf');
+const axios = require('axios');
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const BannedUser = require('../models/BannedUser');
@@ -10,6 +11,8 @@ const { getSetting } = require('./settingsService');
 const { withQueueLock, countActiveOrders, paymentDeadlineFromNow, buildPaymentRequest, notifyWaitlistMovement, waitlistPosition, declineUnpaidOrdersOf } = require('./queueService');
 const { shortId, setActiveChat } = require('./chatService');
 const { dueDateFromNow, endOfDayAfter, formatDueDate } = require('./deadlineService');
+const { addWatermark, watermarkText } = require('./watermarkService');
+const { reportError } = require('./alertService');
 
 const fail = (error) => ({ ok: false, error });
 const done = (order, message, extra = {}) => ({ ok: true, order, message, ...extra });
@@ -69,11 +72,18 @@ async function acceptOrder(bot, orderId) {
     return done(order, (goesToWaitlist ? `Мест нет — заказ в листе ожидания (${pos}-й).` : 'Принят, клиенту отправлены способы оплаты.') + clientWarning(delivered), { goesToWaitlist, delivered });
 }
 
-async function declineOrder(bot, orderId) {
+// Причины отказа: клиент получает вежливое объяснение на своём языке (ключи decline_reason_* в локалях).
+// Пустая причина — обычное «не может взять заказ».
+const DECLINE_REASONS = ['style', 'complex', 'busy', 'content', 'references'];
+
+async function declineOrder(bot, orderId, reason = '') {
     if (!mongoose.isValidObjectId(orderId)) return fail('Заказ не найден');
-    const order = await Order.findOneAndUpdate({ _id: orderId, status: 'pending' }, { status: 'declined' }, { returnDocument: 'after' });
+    reason = reason ? String(reason) : '';
+    if (reason && !DECLINE_REASONS.includes(reason)) return fail('Неизвестная причина отказа');
+    const order = await Order.findOneAndUpdate({ _id: orderId, status: 'pending' }, { status: 'declined', declineReason: reason || null }, { returnDocument: 'after' });
     if (!order) return fail('Заказ уже обработан');
-    const delivered = await tellClient(bot, order.userId, (t) => bot.telegram.sendMessage(order.userId, t('order_declined')));
+    const delivered = await tellClient(bot, order.userId, (t) => bot.telegram.sendMessage(order.userId,
+        reason ? `${t('order_declined_reason')}\n\n${t('decline_reason_' + reason)}` : t('order_declined'), { parse_mode: 'HTML' }));
     return done(order, 'Заказ отклонён.' + clientWarning(delivered), { delivered });
 }
 
@@ -118,14 +128,33 @@ async function rejectPayment(bot, orderId) {
 }
 
 // Скетч клиенту на согласование. photo — file_id или Buffer
+// Скетч с водяным знаком (настройка sketch_watermark). photo — file_id (из чата) или Buffer (из админки).
+// Не получилось — отправляем как есть, а художница получает алерт: скетч важнее знака.
+async function watermarkSketch(bot, photo) {
+    const text = await getSetting('sketch_watermark');
+    if (!watermarkText(text)) return photo;
+    try {
+        let buffer = photo;
+        if (!Buffer.isBuffer(photo)) {
+            const link = await bot.telegram.getFileLink(photo);
+            buffer = Buffer.from((await axios.get(link.href, { responseType: 'arraybuffer', timeout: 15000 })).data);
+        }
+        return await addWatermark(buffer, text);
+    } catch (e) {
+        reportError('Водяной знак на скетче (отправлен без знака)', e);
+        return photo;
+    }
+}
+
 async function sendSketch(bot, orderId, photo) {
     const current = await findOrder(orderId);
     if (!current || current.status !== 'accepted') return fail(NOT_IN_WORK);
 
     const tClient = await getUserT(current.userId);
+    const marked = await watermarkSketch(bot, photo);
     let sent;
     try {
-        sent = await bot.telegram.sendPhoto(current.userId, photoInput(photo), {
+        sent = await bot.telegram.sendPhoto(current.userId, photoInput(marked), {
             caption: tClient('sketch_sent', { orderId: shortId(current), revisionsNote: await revisionsNote(tClient, current) }),
             parse_mode: 'HTML',
             ...Markup.inlineKeyboard([
@@ -139,7 +168,7 @@ async function sendSketch(bot, orderId, photo) {
     }
     const order = await Order.findOneAndUpdate(
         { _id: current._id, status: 'accepted' },
-        { sketchFileId: fileIdOf(photo, sent), sketchStatus: 'sent', sketchSentAt: new Date() },
+        { sketchFileId: fileIdOf(marked, sent), sketchStatus: 'sent', sketchSentAt: new Date() },
         { returnDocument: 'after' }
     );
     if (!order) return fail(NOT_IN_WORK);
@@ -269,6 +298,7 @@ async function sendQuickReply(bot, orderId, index, chatStatuses) {
 }
 
 module.exports = {
+    DECLINE_REASONS,
     MAX_DUE_DAYS, REFUNDABLE_STATUSES, canRefundStars, revisionsNote,
     acceptOrder, declineOrder, banUser, confirmPayment, rejectPayment,
     sendSketch, completeOrder, changeDueDate, refundStars, openAdminChat,

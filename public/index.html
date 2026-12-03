@@ -111,6 +111,10 @@
 
         #closed-banner { margin: 0 20px 24px; background: var(--grad-soft); border: 1px solid var(--border); border-radius: 20px; padding: 16px; }
         #closed-banner .closed-text { color: var(--muted); font-size: 14px; }
+        #vacation-banner { margin: 0 20px 24px; background: var(--grad-soft); border: 1px solid var(--border); border-radius: 20px; padding: 16px; }
+        #vacation-banner .vacation-title { font-weight: 800; margin-bottom: 6px; }
+        #vacation-banner .vacation-text, #vacation-banner .vacation-note { color: var(--muted); font-size: 14px; }
+        #vacation-banner .vacation-note { margin-top: 6px; font-style: italic; }
 
         /* СЕКЦИИ */
         .form-title { margin: 0 0 4px; font-size: 26px; font-weight: 900; letter-spacing: -0.02em; }
@@ -184,6 +188,9 @@
         .urgent-text { flex: 1; display: flex; flex-direction: column; }
         .urgent-title { font-weight: 800; font-size: 16px; font-family: 'Nunito', 'Inter', sans-serif; color: var(--text); }
         .urgent-desc { font-size: 13px; color: var(--muted); font-weight: 500; margin-top: 2px; line-height: 1.3; }
+        .needed-card input[type="date"] { flex-shrink: 0; max-width: 150px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); font: inherit; font-size: 14px; }
+        .needed-warn { display: block; color: var(--warning, #d98a00); }
+        .needed-warn:empty { display: none; }
         #urgent-info-btn { background: var(--surface); border: 1px solid var(--border); width: 22px; height: 22px; border-radius: 50%; color: var(--lav); font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 12px; padding: 0; }
         .switch { position: relative; display: inline-block; width: 52px; height: 30px; flex-shrink: 0; }
         .switch input { opacity: 0; width: 0; height: 0; }
@@ -377,6 +384,13 @@
         <div class="closed-text" data-i18n="web_closed_text">Художница сейчас не берёт новые заказы.</div>
     </div>
 
+    <!-- Художница в отпуске (настройка vacation_until): заказ оформить можно, но ответ будет позже -->
+    <div id="vacation-banner" role="status" style="display:none;">
+        <div class="vacation-title" id="vacation-title"></div>
+        <div class="vacation-text" id="vacation-text"></div>
+        <div class="vacation-note" id="vacation-note"></div>
+    </div>
+
     <!-- ПОРТФОЛИО (те же картинки — константа PORTFOLIO в bot/common.js). data-color — для подписи «от N ₴» -->
     <div class="form-group fade-in-up delay-1">
         <div class="section-title"><h2 class="main-label" data-i18n="web_portfolio_title">Примеры работ</h2><span class="hint" data-i18n="web_portfolio_hint">листайте →</span></div>
@@ -487,6 +501,19 @@
                 <input type="checkbox" id="urgent" aria-describedby="urgent-desc">
                 <span class="slider"></span>
             </label>
+        </div>
+    </div>
+
+    <!-- К ДАТЕ (необязательно): день рождения, праздник — художница увидит дату в заявке -->
+    <div class="form-group fade-in-up delay-4">
+        <div class="urgent-card needed-card">
+            <span class="urgent-ic" aria-hidden="true"><i class="fa-regular fa-calendar"></i></span>
+            <div class="urgent-text">
+                <label for="needed-by" class="urgent-title" data-i18n="web_needed_by">Нужно к дате</label>
+                <span class="urgent-desc" id="needed-by-desc" data-i18n="web_needed_by_desc">Необязательно: если арт нужен к празднику или дню рождения</span>
+                <span class="urgent-desc needed-warn" id="needed-by-warn" role="status"></span>
+            </div>
+            <input type="date" id="needed-by" aria-describedby="needed-by-desc needed-by-warn">
         </div>
     </div>
 
@@ -638,6 +665,7 @@
             QUEUE = PRICES.queue || null;
             commissionsOpen = PRICES.commissionsOpen !== false;
             document.getElementById('closed-banner').style.display = commissionsOpen ? 'none' : 'block';
+            renderVacation();
             // Расставляет цены по карточкам (data-price / data-mult) и обновляет выбранные значения
             const sections = { format: 'formats', color: 'colors', characters: 'characters', background: 'backgrounds' };
             for (const [category, key] of Object.entries(sections)) {
@@ -756,6 +784,39 @@
             updateChips();
             updateQueue();
             renderOptionPrices();
+            renderVacation();
+            updateNeededBy();
+        }
+
+        // «Нужно к дате»: от завтра до года вперёд. Раньше обычного срока (work_days) — подсказка про срочный заказ
+        const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        function updateNeededBy() {
+            const input = document.getElementById('needed-by');
+            const today = new Date();
+            input.min = isoDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1));
+            input.max = isoDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 365));
+            const warn = document.getElementById('needed-by-warn');
+            const days = QUEUE && QUEUE.workDays;
+            warn.textContent = '';
+            if (!input.value || !days) return;
+            const [y, m, d] = input.value.split('-').map(Number);
+            const left = Math.round((new Date(y, m - 1, d) - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 864e5);
+            if (left < days && !document.getElementById('urgent').checked) warn.textContent = t('web_needed_by_soon', { days }, 'Обычный срок — {days} дн. после оплаты: к этой дате лучше включить «Срочный заказ»').replace('{days}', days);
+        }
+        document.getElementById('needed-by').addEventListener('change', updateNeededBy);
+        document.getElementById('urgent').addEventListener('change', updateNeededBy);
+
+        // Плашка «в отпуске до …» (PRICES.vacation из /api/prices). Заметку художницы вставляем как текст, не HTML
+        function renderVacation() {
+            const banner = document.getElementById('vacation-banner');
+            const vacation = PRICES.vacation;
+            if (!vacation || !vacation.until) { banner.style.display = 'none'; return; }
+            const [y, m, d] = vacation.until.split('-').map(Number);
+            const date = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(langDict.date_locale || 'ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+            document.getElementById('vacation-title').textContent = t('web_vacation_title', { date }, '🌴 Художница в отпуске до {date}').replace('{date}', date);
+            document.getElementById('vacation-text').textContent = t('web_vacation_text', {}, 'Заказ можно оформить, но ответ и работа начнутся после возвращения.');
+            document.getElementById('vacation-note').textContent = vacation.note || '';
+            banner.style.display = 'block';
         }
 
         async function loadLanguage(langOverride) {
@@ -1410,6 +1471,7 @@
                 formData.append('background', selections.background.value);
                 formData.append('description', descEl.value);
                 formData.append('isUrgent', document.getElementById('urgent').checked);
+                if (document.getElementById('needed-by').value) formData.append('neededBy', document.getElementById('needed-by').value);
                 formData.append('initData', tg.initData);
                 const blobs = (await Promise.all(refs.map(r => r.blob))).filter(Boolean);
                 blobs.forEach((blob, i) => formData.append('images', blob, `reference-${i + 1}.jpg`));

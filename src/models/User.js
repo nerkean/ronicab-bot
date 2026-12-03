@@ -8,7 +8,9 @@ const userSchema = new mongoose.Schema({
     // Ждёт уведомления «коммишки открыты» (подписался, пока приём был закрыт)
     notifyOnOpen: { type: Boolean, default: false },
     // Заметка художницы о клиенте (видна только в админке; удаляется вместе с данными по /delete_my_data)
-    adminNote: { type: String, default: '', maxlength: 1000 }
+    adminNote: { type: String, default: '', maxlength: 1000 },
+    // Когда клиенту последний раз ушёл автоответ «художница в отпуске» (не чаще раза в 12 ч)
+    vacationRepliedAt: { type: Date, default: null }
 });
 
 module.exports = mongoose.model('User', userSchema);
