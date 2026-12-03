@@ -216,7 +216,13 @@ module.exports = function createServer(bot) {
         return fileIds;
     }
 
+    // Клиенты, чья заявка сейчас создаётся. Проверка «нет ли активной заявки» и создание заказа
+    // разнесены во времени (NSFW-фильтр, отправка художнице), поэтому два одновременных запроса
+    // иначе создали бы две заявки. Инстанс один (pm2), так что блокировки в памяти достаточно.
+    const ordersInProgress = new Set();
+
     app.post('/api/order', orderLimiter, uploadReferences, async (req, res) => {
+        let lockedUserId = null;
         try {
             const { format, color, characters, background, description, initData } = req.body;
             const isUrgent = req.body.isUrgent === 'true';
@@ -238,6 +244,12 @@ module.exports = function createServer(bot) {
             if (typeof description !== 'string' || description.length > MAX_DESCRIPTION_LENGTH) {
                 return res.status(400).send(`Описание должно быть не длиннее ${MAX_DESCRIPTION_LENGTH} символов`);
             }
+
+            if (ordersInProgress.has(user.id)) {
+                return res.status(429).send('У вас уже есть активная заявка на рассмотрении или оплате. Пожалуйста, дождитесь ее обработки.');
+            }
+            ordersInProgress.add(user.id);
+            lockedUserId = user.id;
 
             const existingActiveOrder = await Order.exists({
                 userId: user.id,
@@ -290,6 +302,8 @@ module.exports = function createServer(bot) {
         } catch (error) {
             console.error('[API /api/order] КРИТИЧЕСКАЯ ОШИБКА:', error);
             res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже');
+        } finally {
+            if (lockedUserId !== null) ordersInProgress.delete(lockedUserId);
         }
     });
 
@@ -412,13 +426,19 @@ ${tipSection}
 
             const targetChatId = process.env.REVIEWS_CHANNEL_ID || process.env.ADMIN_ID;
 
-            await bot.telegram.sendMessage(targetChatId, messageHtml, {
-                parse_mode: 'HTML'
-            });
+            try {
+                await bot.telegram.sendMessage(targetChatId, messageHtml, {
+                    parse_mode: 'HTML'
+                });
+            } catch (sendError) {
+                // Пост не ушёл — снимаем оценку, иначе клиент не сможет отправить отзыв повторно
+                await Order.updateOne({ _id: order._id, rating }, { rating: 0, reviewText: '' });
+                throw sendError;
+            }
 
             res.status(200).send('OK');
         } catch (e) {
-            console.error('Ошибка отзыва:', e);
+            reportError('API /api/review', e);
             res.status(500).send('Error');
         }
     });
@@ -432,7 +452,7 @@ ${tipSection}
             return res.status(403).send('Невалидная подпись');
         }
         const user = getUserFromInitData(initData);
-        if (!user || user.id.toString() !== process.env.ADMIN_ID) {
+        if (!user || user.id == null || String(user.id) !== process.env.ADMIN_ID) {
             return res.status(403).send('Доступ запрещен');
         }
         next();

@@ -285,6 +285,28 @@ function initData(user) {
     r = await placeOrder(from(304), { format: 'Hacked' });
     check('Заказ с невалидным форматом → 400', r.status === 400);
 
+    // Пост с отзывом не ушёл в канал — оценка снимается, клиент может отправить отзыв ещё раз
+    const done2 = await Order.create({ userId: 306, username: 'e', status: 'completed', format: 'Avatar', color: 'Sketch' });
+    failNext = (method) => method === 'sendMessage' ? new Error('channel down') : null;
+    uid++; // свой IP для лимита отзывов
+    r = await rev({ orderId: done2.id, rating: 5, text: 'супер', initData: initData(from(306)) });
+    failNext = null;
+    check('Сбой отправки отзыва → 500 и оценка снята', r.status === 500 && (await Order.findById(done2.id)).rating === 0, `status=${r.status}`);
+    uid++;
+    r = await rev({ orderId: done2.id, rating: 5, text: 'супер', initData: initData(from(306)) });
+    check('После сбоя отзыв можно отправить повторно', r.status === 200 && (await Order.findById(done2.id)).rating === 5, `status=${r.status}`);
+
+    // Две заявки одновременно от одного клиента — создаётся только одна
+    const twin = from(305);
+    const [o1, o2] = await Promise.all([placeOrder(twin), placeOrder(twin)]);
+    const twinCount = await Order.countDocuments({ userId: 305 });
+    check('Две одновременные заявки → одна создана, вторая 429',
+        twinCount === 1 && [o1.status, o2.status].sort().join() === '200,429', `orders=${twinCount} statuses=${o1.status},${o2.status}`);
+
+    // initData без id пользователя в админке → 403, а не 500
+    r = await fetch(base + '/api/admin/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ initData: initData({ first_name: 'x' }) }) });
+    check('Админка: initData без id → 403', r.status === 403, `status=${r.status}`);
+
     srv.close();
     await mongoose.disconnect();
     await mongo.stop();
