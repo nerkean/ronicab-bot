@@ -56,8 +56,8 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
     const o1 = await mk({ userId: 201, status: 'awaiting_payment', receiptSentAt: new Date() });
     await cb(ADMIN, `confirm_payment_${o1.id}`);
     const work = to(ADMIN, 'sendMessage').find(c => /Арт в работе/.test(c.payload.text));
-    check('После оплаты у художницы кнопки: скетч, написать клиенту, арт готов',
-        work && kbOf(work).includes(`sketch_upload_${o1.id}`) && kbOf(work).includes(`chat_reply_${o1.id}`) && kbOf(work).includes(`finish_${o1.id}`), kbOf(work));
+    check('После оплаты художнице «Арт в работе» с кнопкой «Открыть в админке» на этот заказ',
+        work && kbOf(work).includes(`admin.html?order=${o1.id}`) && kbOf(work).includes('web_app'), kbOf(work));
     check('Клиенту сказано, что общение идёт в боте', /прямо в этом чате/.test(textOf(lastTo(201))));
     check('У клиента открыт диалог по этому заказу', (await User.findOne({ userId: 201 })).chatOrderId === o1.id);
 

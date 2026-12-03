@@ -5,6 +5,7 @@ const Order = require('../models/Order');
 const { getUserT, escapeHtml } = require('../i18n');
 const { getSetting } = require('../services/settingsService');
 const { CHAT_STATUSES, shortId, messageKind, relayMessage, rememberAdminMessages, findOrderByAdminMessage, setActiveChat, getActiveChat, adminReplyKeyboard, adminHeader, sendAdminOrderMessage, markDelivered } = require('../services/chatService');
+const { openAdminChat } = require('../services/orderActionsService');
 const { isAdmin, adminOnly, findOwnOrder } = require('./common');
 
 // Клиент → художница
@@ -121,7 +122,6 @@ module.exports = function register(bot) {
     // ПЕРЕПИСКА КЛИЕНТ ↔ ХУДОЖНИЦА (анонимно, через бота)
     // ==========================================
     const clientChatKeyboard = (t) => Markup.inlineKeyboard([[Markup.button.callback(t('btn_chat_close'), 'chat_close')]]);
-    const adminChatKeyboard = () => Markup.inlineKeyboard([[Markup.button.callback('✖️ Закончить диалог', 'chat_close')]]);
 
     bot.action(/^chat_open_(.+)$/, async (ctx) => {
         const order = await findOwnOrder(ctx, ctx.match[1], CHAT_STATUSES);
@@ -133,14 +133,9 @@ module.exports = function register(bot) {
 
     // Художница выбирает, кому пишет: дальше все её сообщения (кроме ответов свайпом) уходят этому клиенту
     bot.action(/^chat_reply_(.+)$/, adminOnly(async (ctx) => {
-        const order = mongoose.isValidObjectId(ctx.match[1]) ? await Order.findById(ctx.match[1]) : null;
-        if (!order || !CHAT_STATUSES.includes(order.status)) return ctx.answerCbQuery('Заказ закрыт, переписка недоступна', { show_alert: true });
+        const result = await openAdminChat(bot, ctx.match[1], CHAT_STATUSES);
+        if (!result.ok) return ctx.answerCbQuery(result.error, { show_alert: true });
         ctx.answerCbQuery().catch(() => {});
-        await setActiveChat(ctx.from.id, order.id);
-        await ctx.reply(
-            `✍️ Пишите клиенту ${escapeHtml(order.username)} (#${shortId(order)}). Всё, что вы отправите, уйдёт ему от имени бота.\n` +
-            `Ответ свайпом на сообщение другого клиента уйдёт тому клиенту. Выйти: кнопка ниже или /endchat`,
-            { parse_mode: 'HTML', ...adminChatKeyboard() });
     }));
 
     const closeChatHandler = async (ctx) => {

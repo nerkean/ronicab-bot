@@ -115,10 +115,12 @@ function initData(user) {
     fdImg.append('image', new Blob([Buffer.from([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' }), 'ref.jpg');
     r = await fetch(base + '/api/order', { method: 'POST', body: fdImg, headers: { 'X-Forwarded-For': '10.0.1.1' } });
     const orderImg = await Order.findOne({ userId: 298 });
-    const photoCall = lastTo(111, 'sendPhoto');
-    check('Длинное ТЗ + фото: фото с короткой подписью, текст отдельно, file_id сохранён',
-        r.status === 200 && orderImg?.referenceFileId === 'REF_FILE_ID' && photoCall.payload.caption.length < 100 && lastTo(111, 'sendMessage').payload.text.length > 1024,
-        `${r.status} ${orderImg?.referenceFileId}`);
+    const photoCall = lastTo('-1001', 'sendPhoto'); // хранилище: STORAGE_CHANNEL_ID не задан → канал бэкапов
+    const notice = lastTo(111, 'sendMessage');
+    check('Длинное ТЗ + фото: референс тихо в хранилище, file_id сохранён, уведомление короткое с «Открыть в админке»',
+        r.status === 200 && orderImg?.referenceFileId === 'REF_FILE_ID' && photoCall?.payload.disable_notification === true && !lastTo(111, 'sendPhoto') &&
+        notice.payload.text.length < 400 && JSON.stringify(notice.payload.reply_markup).includes(`admin.html?order=${orderImg.id}`),
+        `${r.status} ${orderImg?.referenceFileId} ${notice?.payload.text}`);
     await Order.deleteOne({ userId: 298 });
 
     // ---------- 3. Очередь и таймаут ----------

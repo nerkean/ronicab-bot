@@ -73,7 +73,7 @@ axios.get = async (url) => {
         ord.dueDate && ord.dueDate.getDate() === expectedDay.getDate() && ord.dueDate.getHours() === 23, String(ord.dueDate));
     const dueRu = ord.dueDate.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
     check('Клиенту сообщён срок', textOf(lastTo(401)).includes(`до ${dueRu}`), textOf(lastTo(401)));
-    check('У художницы кнопка «Изменить срок»', kbOf(to(ADMIN).find(c => /Арт в работе/.test(textOf(c)))).includes(`due_change_${o1.id}`));
+    check('У художницы «Открыть в админке» (срок меняется там)', kbOf(to(ADMIN).find(c => /Арт в работе/.test(textOf(c)))).includes(`admin.html?order=${o1.id}`));
 
     calls.length = 0;
     await text(401, '📦 Мои заказы');
@@ -135,8 +135,8 @@ axios.get = async (url) => {
     calls.length = 0;
     await remindDueDates(bot);
     const reminders = to(ADMIN).map(textOf);
-    check('«Скоро срок» — за сутки, с кнопками срока и готовности',
-        reminders.some(t => /Скоро срок/.test(t) && t.includes(soon.id.slice(-6))) && kbOf(to(ADMIN).find(c => /Скоро срок/.test(textOf(c)))).includes(`due_change_${soon.id}`));
+    check('«Скоро срок» — за сутки, с «Открыть в админке»',
+        reminders.some(t => /Скоро срок/.test(t) && t.includes(soon.id.slice(-6))) && kbOf(to(ADMIN).find(c => /Скоро срок/.test(textOf(c)))).includes(`admin.html?order=${soon.id}`));
     check('«Срок прошёл» — для просроченного в работе', reminders.some(t => /Срок прошёл/.test(t) && t.includes(late.id.slice(-6))));
     check('Завершённые и далёкие сроки — без напоминаний', reminders.length === 2, reminders.join(' | '));
     calls.length = 0;

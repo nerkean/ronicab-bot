@@ -6,7 +6,8 @@ const { getSetting } = require('../services/settingsService');
 const { buildPaymentRequest } = require('../services/queueService');
 const { setActiveChat } = require('../services/chatService');
 const { dueDateFromNow, formatDueDate } = require('../services/deadlineService');
-const { findOwnOrder, workKeyboard } = require('./common');
+const { notifyAdminAboutOrderEvent } = require('../services/adminNotifyService');
+const { findOwnOrder } = require('./common');
 
 module.exports = function register(bot) {
     // ==========================================
@@ -117,9 +118,7 @@ module.exports = function register(bot) {
 
             await setActiveChat(order.userId, order.id);
             await ctx.reply(ctx.t('stars_success') + '\n\n' + ctx.t('due_date_info', { date: formatDueDate(ctx.t, dueDate) }), { parse_mode: 'HTML' });
-            await bot.telegram.sendMessage(process.env.ADMIN_ID, `⭐️ <b>ОПЛАТА ЗВЕЗДАМИ!</b>\nЗаказ #${order.id.slice(-6)} (${escapeHtml(order.username)}) автоматически подтвержден (${amt} XTR). Арт в работе.`,
-                { parse_mode: 'HTML', ...workKeyboard(order.id, { paidWithStars: true }) }
-            );
+            await notifyAdminAboutOrderEvent(bot.telegram, order, '⭐️ <b>Оплачено звёздами</b>', [`${amt} ⭐️ · оплата подтверждена автоматически, арт в работе`]);
         }
     });
 };

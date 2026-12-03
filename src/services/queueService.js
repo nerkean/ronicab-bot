@@ -1,7 +1,8 @@
 // Очередь заказов: слоты, лист ожидания, таймаут неоплаченных заказов.
+const { notifyAdminAboutOrderEvent } = require('./adminNotifyService');
 const { Markup } = require('telegraf');
 const Order = require('../models/Order');
-const { getUserT, escapeHtml } = require('../i18n');
+const { getUserT } = require('../i18n');
 const { getSetting } = require('./settingsService');
 const { reportError } = require('./alertService');
 
@@ -67,8 +68,7 @@ async function promoteWaitlistUnlocked(bot) {
         } catch (e) {
             console.error(`[Очередь] Не удалось написать юзеру ${next.userId}:`, e.message);
         }
-        await bot.telegram.sendMessage(process.env.ADMIN_ID,
-            `🚨 <b>ЗАКАЗ ИЗ ОЧЕРЕДИ ПЕРЕШЕЛ К ОПЛАТЕ!</b>\n👤 ${escapeHtml(next.username)}`, { parse_mode: 'HTML' });
+        await notifyAdminAboutOrderEvent(bot.telegram, next, '🚦 <b>Заказ из очереди перешёл к оплате</b>');
     }
 }
 
@@ -101,8 +101,7 @@ function expireUnpaidOrders(bot) {
             } catch (e) {
                 console.error(`[Таймаут оплаты] Не удалось написать юзеру ${order.userId}:`, e.message);
             }
-            await bot.telegram.sendMessage(process.env.ADMIN_ID,
-                `⌛️ <b>Заказ не оплачен вовремя и снят</b>\n👤 ${escapeHtml(order.username)} · #${order.id.slice(-6)}`, { parse_mode: 'HTML' });
+            await notifyAdminAboutOrderEvent(bot.telegram, order, '⌛️ <b>Не оплачен вовремя и снят</b>');
         }
 
         if (overdue.length) await promoteWaitlistUnlocked(bot);

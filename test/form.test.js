@@ -241,10 +241,10 @@ const pics = [1, 2, 3, 4].map(i => { const p = path.join(tmp, `ref${i}.png`); fs
         const orders = await Order.find({ userId: 710 });
         check('Двойное нажатие — ровно одна заявка', orders.length === 1, orders.length);
         const o = orders[0];
-        check('Обе картинки дошли: альбом художнице + заявка ответом на него',
+        check('Обе картинки дошли: альбомом в хранилище, художнице — короткое «Новый заказ» с «Открыть в админке»',
             o && o.referenceFileIds?.length === 2 && o.referenceFileId === o.referenceFileIds[0] &&
             to(ADMIN, 'sendMediaGroup').length === 1 && to(ADMIN, 'sendMediaGroup')[0].payload.media.length === 2 &&
-            to(ADMIN, 'sendMessage').some(c => /НОВЫЙ ЗАКАЗ/.test(c.payload.text) && c.payload.reply_parameters?.message_id === 100),
+            to(ADMIN, 'sendMessage').some(c => /Новый заказ/.test(c.payload.text) && /Референсов: 2/.test(c.payload.text) && JSON.stringify(c.payload.reply_markup).includes(`admin.html?order=${o.id}`)),
             JSON.stringify(o?.referenceFileIds));
         st = await page.evaluate(() => ({
             success: getComputedStyle(document.getElementById('success-screen')).display,

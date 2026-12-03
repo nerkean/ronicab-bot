@@ -1,5 +1,6 @@
 // Анонимная переписка клиент ↔ художница через бота.
 // Сообщения копируются (copyMessage), а не пересылаются: клиент не видит аккаунт художницы.
+const { adminOrderKeyboard } = require('./adminNotifyService');
 const mongoose = require('mongoose');
 const { Markup } = require('telegraf');
 const Order = require('../models/Order');
@@ -76,9 +77,10 @@ function adminHeader(order, label = '💬') {
     return `${label} <b>#${shortId(order)}</b> · ${escapeHtml(order.username)}`;
 }
 
-// Служебное сообщение художнице по заказу. Ответ на него свайпом тоже уйдёт клиенту.
+// Служебное сообщение художнице по заказу: «Открыть в админке» + «Ответить». Ответ на него свайпом тоже уйдёт клиенту.
 async function sendAdminOrderMessage(telegram, order, html) {
-    const sent = await telegram.sendMessage(process.env.ADMIN_ID, html, { parse_mode: 'HTML', ...adminReplyKeyboard(order) });
+    const keyboard = adminOrderKeyboard(order.id, [[Markup.button.callback('↩️ Ответить', `chat_reply_${order.id}`)]]);
+    const sent = await telegram.sendMessage(process.env.ADMIN_ID, html, { parse_mode: 'HTML', ...keyboard });
     await rememberAdminMessages(order.id, [sent.message_id]);
     return sent;
 }

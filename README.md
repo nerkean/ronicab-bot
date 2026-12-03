@@ -25,7 +25,8 @@ test/                 ← автотесты
 | Любой текст, который видит клиент | `locales/ru.json`, `uk.json`, `en.json`: ключи во всех трёх должны совпадать |
 | Форму заказа / страницу отзыва / админку | `public/index.html`, `public/review.html`, `public/admin.html` |
 | Главное меню бота, /start, FAQ, «Мои заказы» | `src/bot/menu.js` |
-| Кнопки художницы: принять, отклонить, оплата подтверждена, арт готов | `src/bot/orders.js` |
+| Что художница может сделать с заказом (принять, оплата, скетч, арт, срок, возврат) | `src/services/orderActionsService.js` (логика) + `public/admin.html` (экран заказа) |
+| Уведомления художнице «… · Открыть в админке» | `src/services/adminNotifyService.js` |
 | Способы оплаты, Telegram Stars | `src/bot/payments.js` |
 | Скетч и переписку клиент ↔ художница | `src/bot/chat.js` + `src/services/chatService.js` |
 | Команды /admin, /open, /close, /post_rules | `src/bot/admin.js` |
@@ -41,6 +42,8 @@ test/                 ← автотесты
 
 | Файл | Что делает |
 |---|---|
+| `orderActionsService.js` | Действия над заказом: принять, отклонить, оплата, скетч, арт, срок, возврат звёзд |
+| `adminNotifyService.js` | Короткие уведомления художнице с кнопкой «Открыть в админке», хранение референсов |
 | `queueService.js` | Слоты, блокировка очереди, лист ожидания, просрочка неоплаченных |
 | `priceService.js` | Прайс и расчёт цены |
 | `settingsService.js` | Настройки из админки |

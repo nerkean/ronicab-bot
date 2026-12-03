@@ -1,5 +1,4 @@
 const express = require('express');
-const { Markup } = require('telegraf');
 const axios = require('axios');
 const FormData = require('form-data');
 const path = require('path');
@@ -17,7 +16,9 @@ const {
 } = require('./services/priceService');
 const { getSettings, getSetting, normalizeSettings, updateSettings } = require('./services/settingsService');
 const { notifyWaitlistMovement, declineUnpaidOrdersOf, countActiveOrders, ACTIVE_STATUSES } = require('./services/queueService');
-const { shortId } = require('./services/chatService');
+const { shortId, CHAT_STATUSES } = require('./services/chatService');
+const { notifyAdminAboutOrderEvent, storeImages } = require('./services/adminNotifyService');
+const actions = require('./services/orderActionsService');
 const { getUserT, escapeHtml, normalizeLang } = require('./i18n');
 const { isCommissionsOpen, subscribeToOpening, notifyOpenSubscribers } = require('./services/commissionsService');
 const { reportError } = require('./services/alertService');
@@ -54,7 +55,6 @@ const uploadReferences = (req, res, next) => upload.fields([{ name: 'image', max
 const MAX_DESCRIPTION_LENGTH = 2000;
 const MAX_REVIEW_LENGTH = 1000;
 const MAX_TIP_STARS = 10000;
-const TELEGRAM_CAPTION_LIMIT = 1024;
 const BROADCAST_DELAY_MS = 50; // ~20 сообщений/сек, ниже лимита Telegram (30/сек)
 
 function verifyTelegramWebAppData(telegramInitData, botToken) {
@@ -196,48 +196,15 @@ module.exports = function createServer(bot) {
     });
 
     // Уведомление админу о новом заказе. Возвращает file_id референсов (пустой массив, если их нет).
+    // Новый заказ: референсы уходят в хранилище (file_id → заказ), художнице — коротко + «Открыть в админке»
     async function notifyAdminAboutOrder(order, imageBuffers, referenceUnchecked = false) {
-        const urgentText = order.isUrgent ? `\n🚨 <b>СРОЧНЫЙ ЗАКАЗ (ВНЕ ОЧЕРЕДИ)</b> 🚨` : '';
-        const uncheckedText = referenceUnchecked ? `\n⚠️ <i>Референс не проверен NSFW-фильтром (сервис недоступен) — открывай осторожно</i>` : '';
-        const adminText =
-            `🚨 <b>НОВЫЙ ЗАКАЗ!</b>${urgentText}${uncheckedText}\n` +
-            `👤 Клиент: ${escapeHtml(order.username)}\n` +
-            `📐 Формат: ${escapeHtml(order.format)}\n` +
-            `🎨 Цвет: ${escapeHtml(order.color)}\n` +
-            `👥 Персонажей: ${escapeHtml(order.characters)}\n` +
-            `🏞 Фон: ${escapeHtml(order.background)}\n` +
-            `💰 Итоговая сумма: <b>${order.priceUah} UAH / ${order.priceUsdt} USDT / ${order.priceStars} ⭐️</b>\n` +
-            `📝 Описание: ${escapeHtml(order.description || '—')}`;
-
-        const keyboard = Markup.inlineKeyboard([
-            [Markup.button.callback('✅ Принять заказ', `accept_${order.id}`)],
-            [Markup.button.callback('❌ Отклонить', `decline_${order.id}`)],
-            [Markup.button.callback('⛔ ЗАБЛОКИРОВАТЬ ЮЗЕРА', `ban_${order.userId}_${order.id}`)]
+        const fileIds = await storeImages(bot.telegram, imageBuffers, `🖼 Референсы · #${shortId(order)} · ${order.username}`);
+        const refs = imageBuffers.length ? `🖼 Референсов: ${imageBuffers.length}` : '';
+        await notifyAdminAboutOrderEvent(bot.telegram, order, '🆕 <b>Новый заказ</b>', [
+            `💰 <b>${order.priceUah} ₴</b>${order.isUrgent ? ' · 🚨 <b>срочный</b>' : ''}${refs ? ' · ' + refs : ''}`,
+            referenceUnchecked ? '⚠️ <i>Референс не проверен NSFW-фильтром (сервис недоступен) — открывай осторожно</i>' : ''
         ]);
-        const extra = { parse_mode: 'HTML', ...keyboard };
-
-        if (!imageBuffers.length) {
-            await bot.telegram.sendMessage(process.env.ADMIN_ID, adminText, extra);
-            return [];
-        }
-        // Несколько картинок — альбомом. К альбому нельзя прикрепить кнопки, поэтому заявка идёт ответом на него.
-        if (imageBuffers.length > 1) {
-            const album = await bot.telegram.sendMediaGroup(process.env.ADMIN_ID, imageBuffers.map((buffer, i) => ({
-                type: 'photo', media: { source: buffer }, ...(i === 0 ? { caption: `🖼 Референсы к заказу (${imageBuffers.length})` } : {})
-            })));
-            await bot.telegram.sendMessage(process.env.ADMIN_ID, adminText, { ...extra, reply_parameters: { message_id: album[0].message_id } });
-            return album.map(m => m.photo[m.photo.length - 1].file_id);
-        }
-        const imageBuffer = imageBuffers[0];
-        // Подпись к фото ограничена 1024 символами — длинное ТЗ отправляем отдельным сообщением
-        let photoMsg;
-        if (adminText.length <= TELEGRAM_CAPTION_LIMIT) {
-            photoMsg = await bot.telegram.sendPhoto(process.env.ADMIN_ID, { source: imageBuffer }, { caption: adminText, ...extra });
-        } else {
-            photoMsg = await bot.telegram.sendPhoto(process.env.ADMIN_ID, { source: imageBuffer }, { caption: '🖼 Референс к заказу ниже' });
-            await bot.telegram.sendMessage(process.env.ADMIN_ID, adminText, { ...extra, reply_parameters: { message_id: photoMsg.message_id } });
-        }
-        return [photoMsg.photo[photoMsg.photo.length - 1].file_id];
+        return fileIds;
     }
 
     app.post('/api/order', orderLimiter, uploadReferences, async (req, res) => {
@@ -630,6 +597,97 @@ ${tipSection}
         } catch (error) {
             console.error('[API /api/admin/order/delete] ОШИБКА:', error);
             if (!res.headersSent) res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже');
+        }
+    });
+
+    // ---------- Управление заказом из админки ----------
+    // Заказ для экрана в админке (в т.ч. по ссылке из уведомления — он может быть не на первой странице)
+    async function adminOrderView(id) {
+        const order = await Order.findById(id).select('-imageBase64').lean();
+        if (!order) return null;
+        const legacyImage = !order.referenceFileId && await Order.exists({ _id: order._id, imageBase64: { $nin: [null, ''] } });
+        order.hasReference = !!order.referenceFileId || !!legacyImage;
+        order.referenceCount = order.referenceFileIds?.length || (order.hasReference ? 1 : 0);
+        order.hasReceipt = !!order.receiptFileId;
+        order.isBanned = !!(await BannedUser.exists({ userId: order.userId }));
+        return order;
+    }
+
+    app.post('/api/admin/order', checkAdmin, async (req, res) => {
+        try {
+            if (!mongoose.isValidObjectId(req.body.orderId)) return res.status(404).send('Заказ не найден');
+            const order = await adminOrderView(req.body.orderId);
+            if (!order) return res.status(404).send('Заказ не найден');
+            res.json({ order });
+        } catch (error) {
+            reportError('API /api/admin/order', error);
+            res.status(500).send('Внутренняя ошибка сервера');
+        }
+    });
+
+    // Кнопки на экране заказа. Каждое действие атомарно: двойное нажатие или устаревший экран не сработают дважды.
+    const ORDER_ACTIONS = {
+        accept: (o) => actions.acceptOrder(bot, o),
+        decline: (o) => actions.declineOrder(bot, o),
+        confirm_payment: (o) => actions.confirmPayment(bot, o),
+        reject_payment: (o) => actions.rejectPayment(bot, o),
+        due_date: (o, body) => actions.changeDueDate(bot, o, body.days),
+        refund: (o) => actions.refundStars(bot, o),
+        chat: (o) => actions.openAdminChat(bot, o, CHAT_STATUSES)
+    };
+    app.post('/api/admin/order/action', checkAdmin, async (req, res) => {
+        try {
+            const { orderId, action } = req.body;
+            const run = Object.hasOwn(ORDER_ACTIONS, action) ? ORDER_ACTIONS[action] : null;
+            if (!run) return res.status(400).send('Неизвестное действие');
+            if (!mongoose.isValidObjectId(orderId)) return res.status(404).send('Заказ не найден');
+            const result = await run(orderId, req.body);
+            if (!result.ok) return res.status(409).send(result.error);
+            res.json({ success: true, message: result.message, order: await adminOrderView(orderId) });
+        } catch (error) {
+            reportError('API /api/admin/order/action', error);
+            if (!res.headersSent) res.status(500).send('Внутренняя ошибка сервера');
+        }
+    });
+
+    // Скетч или готовый арт с телефона художницы → клиенту. multer до checkAdmin: initData приходит в multipart
+    const uploadOne = (req, res, next) => upload.single('image')(req, res, (err) => {
+        if (!err) return next();
+        if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).send('Файл больше 10 МБ');
+        return res.status(400).send(err.message);
+    });
+    app.post('/api/admin/order/upload', uploadOne, checkAdmin, async (req, res) => {
+        try {
+            const { orderId, kind } = req.body;
+            if (!req.file) return res.status(400).send('Нет картинки');
+            if (!['sketch', 'art'].includes(kind)) return res.status(400).send('Неизвестный тип');
+            if (!mongoose.isValidObjectId(orderId)) return res.status(404).send('Заказ не найден');
+            const result = kind === 'art'
+                ? await actions.completeOrder(bot, orderId, req.file.buffer)
+                : await actions.sendSketch(bot, orderId, req.file.buffer);
+            if (!result.ok) return res.status(409).send(result.error);
+            res.json({ success: true, message: result.message, order: await adminOrderView(orderId) });
+        } catch (error) {
+            reportError('API /api/admin/order/upload', error);
+            if (!res.headersSent) res.status(500).send('Внутренняя ошибка сервера');
+        }
+    });
+
+    // Чек, скетч или готовый арт заказа — картинкой из Telegram
+    const ORDER_FILES = { receipt: 'receiptFileId', sketch: 'sketchFileId', art: 'finalImageFileId' };
+    app.post('/api/admin/order/file', checkAdmin, async (req, res) => {
+        try {
+            const field = Object.hasOwn(ORDER_FILES, req.body.kind) ? ORDER_FILES[req.body.kind] : null;
+            if (!field || !mongoose.isValidObjectId(req.body.orderId)) return res.sendStatus(404);
+            const order = await Order.findById(req.body.orderId).select(field).lean();
+            if (!order?.[field]) return res.sendStatus(404);
+            const link = await bot.telegram.getFileLink(order[field]);
+            const file = await axios.get(link.href, { responseType: 'arraybuffer', timeout: 15000 });
+            res.set('Content-Type', 'image/jpeg');
+            res.send(Buffer.from(file.data));
+        } catch (error) {
+            console.error('[API /api/admin/order/file] ОШИБКА:', error.message);
+            res.status(500).send('Не удалось загрузить картинку');
         }
     });
 

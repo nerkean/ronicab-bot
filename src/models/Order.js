@@ -26,6 +26,8 @@ const orderSchema = new mongoose.Schema({
     paymentDeadline: { type: Date, default: null },
     // Когда клиент прислал чек (пока админ проверяет — заказ не протухает)
     receiptSentAt: { type: Date, default: null },
+    // Скрин чека (file_id) — художница смотрит его в админке
+    receiptFileId: { type: String, default: null },
     // Когда отправили напоминание «срок оплаты скоро истечёт» (сбрасывается при каждом новом дедлайне)
     paymentReminderSentAt: { type: Date, default: null },
     isUrgent: { type: Boolean, default: false },

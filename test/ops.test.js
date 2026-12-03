@@ -84,7 +84,7 @@ function runIndex(env) {
     calls.length = 0;
     await pay(301, `payorder_${starsOrder.id}`, 350, 'CHARGE_301');
     check('Оплата звёздами сохраняет ID платежа', (await Order.findById(starsOrder.id)).starsChargeId === 'CHARGE_301');
-    check('У художницы есть кнопка «Вернуть звёзды»', kbOf(lastTo(ADMIN)).includes(`refund_ask_${starsOrder.id}`));
+    check('Художнице «Оплачено звёздами» с «Открыть в админке» (возврат — там)', /Оплачено звёздами/.test(textOf(lastTo(ADMIN))) && kbOf(lastTo(ADMIN)).includes(`admin.html?order=${starsOrder.id}`));
 
     calls.length = 0;
     await cb(303, `refund_yes_${starsOrder.id}`);

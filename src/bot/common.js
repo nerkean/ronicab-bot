@@ -3,7 +3,6 @@ const { Markup } = require('telegraf');
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const { escapeHtml } = require('../i18n');
-const { getSetting } = require('../services/settingsService');
 
 // Примеры работ: используются в /portfolio и как баннер /start по умолчанию.
 // Те же картинки показаны в форме заказа (public/index.html, блок portfolio-slider).
@@ -58,27 +57,6 @@ async function editMessageSafe(ctx, appendHtml) {
     } catch (e) { console.error('Ошибка редактирования сообщения:', e.message); }
 }
 
-// Клавиатура художницы для заказа в работе: скетч → переписка → готовый арт
-// paidWithStars — добавить кнопку возврата звёзд
-function workKeyboard(orderId, { paidWithStars = false } = {}) {
-    const rows = [
-        [Markup.button.callback('✏️ Отправить скетч', `sketch_upload_${orderId}`)],
-        [Markup.button.callback('💬 Написать клиенту', `chat_reply_${orderId}`)],
-        [Markup.button.callback('📅 Изменить срок', `due_change_${orderId}`)],
-        [Markup.button.callback('🏁 Арт готов!', `finish_${orderId}`)]
-    ];
-    if (paidWithStars) rows.push([Markup.button.callback('↩️ Вернуть звёзды', `refund_ask_${orderId}`)]);
-    return Markup.inlineKeyboard(rows);
-}
-
-// Текст «сколько бесплатных правок осталось» для подписи к скетчу
-async function revisionsNote(t, order) {
-    const total = await getSetting('free_revisions');
-    const left = Math.max(0, total - (order.sketchRevisions || 0));
-    return left > 0 ? t('sketch_revisions_left', { left, total }) : t('sketch_revisions_none');
-}
-
-
 function getMainMenu(ctx) {
     return Markup.keyboard([
         [ctx.t('btn_portfolio'), ctx.t('btn_orders')],
@@ -87,4 +65,4 @@ function getMainMenu(ctx) {
     ]).resize();
 }
 
-module.exports = { PORTFOLIO, MAX_DONATE_STARS, isAdmin, adminOnly, findOwnOrder, editMessageSafe, workKeyboard, revisionsNote, getMainMenu };
+module.exports = { PORTFOLIO, MAX_DONATE_STARS, isAdmin, adminOnly, findOwnOrder, editMessageSafe, getMainMenu };
