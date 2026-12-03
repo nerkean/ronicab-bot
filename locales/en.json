@@ -248,5 +248,9 @@
 "cmd_help": "FAQ and rules",
 "cmd_socials": "Artist's socials",
 "cmd_language": "Change language",
-"cmd_donate": "Support the artist"
+"cmd_donate": "Support the artist",
+"web_example_btn": "💡 Example of a good description",
+"web_example_text": "Appearance: a girl with short pink hair, green eyes, freckles, a black hoodie with a cat\nPose: sitting and hugging her knees, looking at the viewer\nMood: sleepy, warm smile\nWhat it's for: Telegram avatar\nReferences: looks — 1st picture, pose — 2nd",
+"web_example_use": "Fill in using this plan",
+"btn_repeat": "🔁 Order another like this"
 }

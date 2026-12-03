@@ -199,6 +199,10 @@
         .chip:active { transform: scale(0.95); }
         .chip.used { border-style: solid; border-color: var(--border); background: var(--surface-2); color: var(--muted); }
         .chip.used::before { content: '✓ '; }
+        .example-toggle { background: none; border: none; color: var(--lav); font: inherit; font-size: 13px; font-weight: 700; padding: 0 2px 10px; cursor: pointer; }
+        .example-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; }
+        .example-text { white-space: pre-line; font-size: 13px; line-height: 1.5; color: var(--text); }
+        .example-use { margin-top: 10px; background: var(--surface); border: 1px dashed var(--dashed); color: var(--lav); border-radius: 20px; padding: 7px 12px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
         textarea {
             width: 100%; min-height: 110px; border-radius: 18px; border: 1.5px solid var(--border); background: var(--surface);
             padding: 14px 16px; font: 500 15px 'Inter', sans-serif; color: var(--text); resize: vertical; outline: none; transition: border-color 0.2s;
@@ -494,6 +498,11 @@
             <button type="button" class="chip" data-chip="web_chip_mood">Эмоция</button>
             <button type="button" class="chip" data-chip="web_chip_purpose">Для чего арт</button>
         </div>
+        <button type="button" class="example-toggle" id="example-toggle" aria-expanded="false" aria-controls="example-box" data-i18n="web_example_btn">💡 Пример хорошего описания</button>
+        <div class="example-box" id="example-box" hidden>
+            <div class="example-text" data-i18n="web_example_text"></div>
+            <button type="button" class="example-use" id="example-use" data-i18n="web_example_use">Заполнить по этому плану</button>
+        </div>
         <textarea id="description" maxlength="2000" aria-describedby="desc-counter" data-i18n-ph="web_desc_ph" placeholder="Пример: хочу арт в стиле киберпанк..."></textarea>
         <div class="desc-counter" id="desc-counter" aria-live="polite">0 / 2000</div>
     </div>
@@ -663,6 +672,20 @@
             applyTranslations(); // проценты срочности зависят от прайса
             await restoreDraft();
             showScreen('form');
+            applyRepeatOptions(); // после showScreen: черновик сохраняется только на экране формы
+        }
+
+        // «Повторить заказ» из бота: index.html?repeat=1&format=…&color=…&characters=…&background=…
+        // Опции прошлого заказа важнее черновика; описание и срочность не трогаем. Неизвестные значения игнорируются.
+        function applyRepeatOptions() {
+            const params = new URLSearchParams(location.search);
+            if (params.get('repeat') !== '1') return;
+            for (const category of Object.keys(DEFAULTS)) {
+                const value = params.get(category);
+                const card = value && [...document.querySelectorAll(`.card-group[data-category="${category}"] .card-option`)].find(c => c.getAttribute('data-value') === value);
+                if (card) selectCard(card, { silent: true });
+            }
+            saveDraft();
         }
 
         function showScreen(state) {
@@ -1023,6 +1046,29 @@
             descEl.setSelectionRange(lineEnd === -1 ? descEl.value.length : lineEnd, lineEnd === -1 ? descEl.value.length : lineEnd);
             onDescChange();
         }));
+        // Пример хорошего ТЗ: показать / скрыть, «Заполнить по этому плану» — добавить все подсказки строками
+        const exampleToggle = document.getElementById('example-toggle');
+        const exampleBox = document.getElementById('example-box');
+        exampleToggle.addEventListener('click', () => {
+            tg.HapticFeedback.impactOccurred('light');
+            exampleBox.hidden = !exampleBox.hidden;
+            exampleToggle.setAttribute('aria-expanded', String(!exampleBox.hidden));
+        });
+        document.getElementById('example-use').addEventListener('click', () => {
+            tg.HapticFeedback.impactOccurred('light');
+            const missing = [...document.querySelectorAll('.chip')].map(chipPrefix).filter(p => !descEl.value.includes(p));
+            if (missing.length) {
+                const sep = descEl.value && !descEl.value.endsWith('\n') ? '\n' : '';
+                descEl.value = (descEl.value + sep + missing.join('\n')).slice(0, MAX_DESC);
+            }
+            exampleBox.hidden = true;
+            exampleToggle.setAttribute('aria-expanded', 'false');
+            // Курсор — в конец первой незаполненной строки
+            descEl.focus();
+            const first = missing[0] ? descEl.value.indexOf(missing[0]) + missing[0].length : descEl.value.length;
+            descEl.setSelectionRange(first, first);
+            onDescChange();
+        });
         function onDescChange() {
             updateCounter();
             updateChips();

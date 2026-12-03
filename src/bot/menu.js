@@ -115,6 +115,8 @@ module.exports = function register(bot) {
         await ctx.reply(text, { parse_mode: 'HTML', ...formButton });
     };
 
+    const REPEATABLE_STATUSES = ['completed', 'declined', 'cancelled_by_client', 'expired', 'refunded'];
+
     // «Что дальше» по заказу — одна строка, чтобы клиенту не нужно было спрашивать художницу
     async function nextStepText(t, order) {
         switch (order.status) {
@@ -156,6 +158,11 @@ module.exports = function register(bot) {
             }
             if (order.status === 'pending' || order.status === 'waitlist') {
                 keyboard.push([Markup.button.callback(ctx.t('cancel'), `client_cancel_${order._id}`)]);
+            }
+            // Закрытый заказ можно повторить: форма откроется с теми же опциями
+            if (REPEATABLE_STATUSES.includes(order.status)) {
+                const params = new URLSearchParams({ repeat: '1', format: order.format || '', color: order.color || '', characters: String(order.characters || 1), background: order.background || '' });
+                keyboard.push([Markup.button.webApp(t('btn_repeat'), `${process.env.WEBAPP_URL}/index.html?${params}`)]);
             }
             const next = await nextStepText(t, order);
             const sketchLine = (order.status === 'accepted' && order.dueDate

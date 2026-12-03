@@ -6,7 +6,9 @@ const userSchema = new mongoose.Schema({
     // Заказ, по которому сейчас идёт переписка с художницей (у админа — с каким клиентом)
     chatOrderId: { type: String, default: null },
     // Ждёт уведомления «коммишки открыты» (подписался, пока приём был закрыт)
-    notifyOnOpen: { type: Boolean, default: false }
+    notifyOnOpen: { type: Boolean, default: false },
+    // Заметка художницы о клиенте (видна только в админке; удаляется вместе с данными по /delete_my_data)
+    adminNote: { type: String, default: '', maxlength: 1000 }
 });
 
 module.exports = mongoose.model('User', userSchema);

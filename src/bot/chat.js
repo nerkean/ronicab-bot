@@ -5,7 +5,7 @@ const Order = require('../models/Order');
 const { getUserT, escapeHtml } = require('../i18n');
 const { getSetting } = require('../services/settingsService');
 const { CHAT_STATUSES, shortId, messageKind, relayMessage, rememberAdminMessages, findOrderByAdminMessage, setActiveChat, getActiveChat, adminReplyKeyboard, adminHeader, sendAdminOrderMessage, markDelivered } = require('../services/chatService');
-const { openAdminChat } = require('../services/orderActionsService');
+const { openAdminChat, sendQuickReply } = require('../services/orderActionsService');
 const { isAdmin, adminOnly, findOwnOrder } = require('./common');
 
 // Клиент → художница
@@ -136,6 +136,13 @@ module.exports = function register(bot) {
         const result = await openAdminChat(bot, ctx.match[1], CHAT_STATUSES);
         if (!result.ok) return ctx.answerCbQuery(result.error, { show_alert: true });
         ctx.answerCbQuery().catch(() => {});
+    }));
+
+    // Быстрый ответ: шаблон из настроек уходит клиенту одной кнопкой
+    bot.action(/^qr_(\d+)_(.+)$/, adminOnly(async (ctx) => {
+        const result = await sendQuickReply(bot, ctx.match[2], ctx.match[1], CHAT_STATUSES);
+        ctx.answerCbQuery(result.ok ? '✅ Отправлено' : result.error, result.ok ? undefined : { show_alert: true }).catch(() => {});
+        if (result.ok) await ctx.reply(`✅ ${escapeHtml(result.message)}`, { parse_mode: 'HTML' });
     }));
 
     const closeChatHandler = async (ctx) => {

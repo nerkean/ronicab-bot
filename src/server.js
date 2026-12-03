@@ -26,6 +26,7 @@ const { computeMetrics, buildOrdersCsv } = require('./services/analyticsService'
 const { updateUsdtRate } = require('./services/ratesService');
 const Order = require('./models/Order');
 const BannedUser = require('./models/BannedUser');
+const User = require('./models/User');
 
 const upload = multer({
     storage: multer.memoryStorage(),
@@ -200,8 +201,16 @@ module.exports = function createServer(bot) {
     async function notifyAdminAboutOrder(order, imageBuffers, referenceUnchecked = false) {
         const fileIds = await storeImages(bot.telegram, imageBuffers, `🖼 Референсы · #${shortId(order)} · ${order.username}`);
         const refs = imageBuffers.length ? `🖼 Референсов: ${imageBuffers.length}` : '';
+        // Постоянный клиент и заметка художницы о нём — сразу в уведомлении
+        const [doneBefore, client] = await Promise.all([
+            Order.countDocuments({ userId: order.userId, status: 'completed' }),
+            User.findOne({ userId: order.userId }).select('adminNote').lean()
+        ]);
+        const note = client?.adminNote ? `📝 ${escapeHtml(client.adminNote.length > 120 ? client.adminNote.slice(0, 120) + '…' : client.adminNote)}` : '';
         await notifyAdminAboutOrderEvent(bot.telegram, order, '🆕 <b>Новый заказ</b>', [
             `💰 <b>${order.priceUah} ₴</b>${order.isUrgent ? ' · 🚨 <b>срочный</b>' : ''}${refs ? ' · ' + refs : ''}`,
+            doneBefore ? `💜 Постоянный клиент: уже ${doneBefore} ${doneBefore === 1 ? 'заказ' : 'заказа(ов)'}` : '',
+            note,
             referenceUnchecked ? '⚠️ <i>Референс не проверен NSFW-фильтром (сервис недоступен) — открывай осторожно</i>' : ''
         ]);
         return fileIds;
@@ -610,8 +619,44 @@ ${tipSection}
         order.referenceCount = order.referenceFileIds?.length || (order.hasReference ? 1 : 0);
         order.hasReceipt = !!order.receiptFileId;
         order.isBanned = !!(await BannedUser.exists({ userId: order.userId }));
+        order.client = await clientSummary(order.userId, order._id);
         return order;
     }
+
+    // Карточка клиента на экране заказа: сколько заказывал, сколько потратил, оценки, заметка, прошлые заказы
+    const PAID_STATUSES = ['accepted', 'completed'];
+    async function clientSummary(userId, currentId) {
+        const [orders, user] = await Promise.all([
+            Order.find({ userId }).select('status priceUah price createdAt rating tipAmount format').sort({ createdAt: -1 }).lean(),
+            User.findOne({ userId }).select('adminNote').lean()
+        ]);
+        const paid = orders.filter(o => PAID_STATUSES.includes(o.status));
+        const rated = orders.filter(o => o.rating > 0);
+        return {
+            totalOrders: orders.length,
+            completed: orders.filter(o => o.status === 'completed').length,
+            spentUah: paid.reduce((sum, o) => sum + (o.priceUah || o.price || 0), 0),
+            tipsStars: orders.reduce((sum, o) => sum + (o.tipAmount || 0), 0),
+            avgRating: rated.length ? Math.round(rated.reduce((s, o) => s + o.rating, 0) / rated.length * 10) / 10 : null,
+            note: user?.adminNote || '',
+            others: orders.filter(o => String(o._id) !== String(currentId)).slice(0, 5)
+                .map(o => ({ _id: o._id, status: o.status, createdAt: o.createdAt, priceUah: o.priceUah || o.price || 0, format: o.format }))
+        };
+    }
+
+    app.post('/api/admin/client/note', checkAdmin, async (req, res) => {
+        try {
+            const userId = Number(req.body.userId);
+            const note = String(req.body.note ?? '').trim();
+            if (!Number.isSafeInteger(userId) || userId <= 0) return res.status(400).send('Некорректный клиент');
+            if (note.length > 1000) return res.status(400).send('Заметка длиннее 1000 символов');
+            await User.updateOne({ userId }, { adminNote: note }, { upsert: true });
+            res.json({ note });
+        } catch (error) {
+            reportError('API /api/admin/client/note', error);
+            res.status(500).send('Внутренняя ошибка сервера');
+        }
+    });
 
     app.post('/api/admin/order', checkAdmin, async (req, res) => {
         try {

@@ -218,6 +218,16 @@
         .sheet-actions { margin-top: 32px; display: flex; flex-direction: column; gap: 12px; }
 
         /* Экран заказа: блок «что сделать сейчас» с кнопками по статусу */
+        .client-box { border: 1px solid var(--border); border-radius: 20px; padding: 16px 18px; margin: 0 0 24px; }
+        .client-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 16px; }
+        .client-badge { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 12px; background: rgba(175, 82, 222, 0.15); color: #AF52DE; white-space: nowrap; }
+        .client-stats { color: var(--muted); font-size: 14px; margin: 6px 0 12px; line-height: 1.5; }
+        .client-orders { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+        .client-order { display: flex; justify-content: space-between; gap: 8px; background: var(--bg); border: none; border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 14px; color: var(--text); text-align: left; cursor: pointer; }
+        .client-order small { color: var(--muted); }
+        .client-note { width: 100%; box-sizing: border-box; min-height: 64px; margin-bottom: 0; resize: vertical; border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; font: inherit; font-size: 14px; background: var(--bg); color: var(--text); }
+        .client-note-status { font-size: 12px; color: var(--muted); margin-top: 4px; }
+        .client-note-label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
         .work-box { background: var(--bg); border: 1px solid var(--border); border-radius: 20px; padding: 18px; margin: 0 0 24px; }
         .work-box h3 { margin: 0 0 6px; font-size: 18px; font-weight: 800; }
         .work-box p { margin: 0 0 14px; color: var(--muted); font-size: 14px; line-height: 1.45; }
@@ -737,13 +747,28 @@
             }
             renderSheet(o);
             document.getElementById('order-sheet-overlay').classList.add('show');
+            if (!o.client) loadClient(o);
+        }
+
+        async function loadClient(o) {
+            try {
+                const fresh = (await apiRequest('/api/admin/order', { orderId: o._id })).order;
+                o.client = fresh.client;
+            } catch (e) {
+                o.client = null;
+            }
+            const slot = document.getElementById('client-slot-' + o._id);
+            if (!slot) return; // экран уже закрыт или открыт другой заказ
+            if (!o.client) { slot.textContent = 'Не удалось загрузить клиента'; return; }
+            slot.outerHTML = clientSection(o);
+            bindClientNote(o);
         }
 
         function renderSheet(o) {
             const status = STATUS_MAP[o.status] || { text: o.status };
             const isBanned = o.isBanned ?? bannedUsersIds.includes(o.userId);
 
-            let html = workSection(o) + `
+            let html = workSection(o) + clientSection(o) + `
                 <div class="detail-row"><span>Заказ</span> #${esc(o._id.toString().slice(-6))} · ${esc(new Date(o.createdAt).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}</div>
                 <div class="detail-row"><span>Клиент</span> <b>${esc(o.username)}</b> (ID: ${esc(o.userId)})</div>
                 <div class="detail-row"><span>Статус</span> ${esc(status.text)}</div>
@@ -785,11 +810,66 @@
             }
 
             loadWorkImages(o);
+            bindClientNote(o);
             if (o.hasReference) {
                 refUrls.forEach(u => URL.revokeObjectURL(u));
                 refUrls = [];
                 for (let i = 0; i < (o.referenceCount || 1); i++) loadReference(o._id, i);
             }
+        }
+
+        // Карточка клиента: постоянный ли, сколько потратил, оценки, прошлые заказы (нажатие открывает заказ) и заметка
+        function clientSection(o) {
+            const c = o.client;
+            // В списке заказов карточки клиента нет — она догружается (loadClient)
+            if (!c) return '<div id="client-slot-' + esc(o._id) + '" class="client-box client-stats"><i class="fa-solid fa-spinner fa-spin"></i> Клиент…</div>';
+            const regular = c.completed >= 2 ? '<span class="client-badge">💜 Постоянный</span>' : c.totalOrders <= 1 ? '<span class="client-badge">✨ Первый заказ</span>' : '';
+            const stats = [
+                `Заказов: ${esc(c.totalOrders)} (завершено ${esc(c.completed)})`,
+                c.spentUah ? `оплачено ${esc(c.spentUah.toLocaleString('ru-RU'))} ₴` : '',
+                c.tipsStars ? `чаевые ${esc(c.tipsStars)} ⭐️` : '',
+                c.avgRating ? `оценка ${esc(c.avgRating)} ★` : ''
+            ].filter(Boolean).join(' · ');
+            const others = (c.others || []).map(x => `
+                <button type="button" class="client-order" onclick="openSheet('${esc(x._id)}')">
+                    <span>#${esc(String(x._id).slice(-6))} · ${esc(OPTION_NAMES[x.format] || x.format || '')}<br><small>${esc(fmtDate(x.createdAt))} · ${esc(x.priceUah)} ₴</small></span>
+                    <small>${esc((STATUS_MAP[x.status] || { text: x.status }).text)}</small>
+                </button>`).join('');
+            return `
+                <div class="client-box">
+                    <div class="client-head"><span>👤 ${esc(o.username)}</span>${regular}</div>
+                    <div class="client-stats">${stats}</div>
+                    ${others ? `<div class="client-orders">${others}</div>` : ''}
+                    <label class="client-note-label" for="client-note">📝 Заметка — видите только вы</label>
+                    <textarea id="client-note" class="client-note" maxlength="1000" placeholder="Заметка о клиенте — видите только вы (например: «любит пастель, платит быстро»)">${esc(c.note || '')}</textarea>
+                    <div class="client-note-status" id="client-note-status"></div>
+                </div>`;
+        }
+
+        // Заметка сохраняется сама: через секунду после ввода и при уходе с поля
+        let noteTimer = null;
+        let noteSaved = '';
+        function bindClientNote(o) {
+            const el = document.getElementById('client-note');
+            if (!el) return;
+            noteSaved = el.value;
+            const status = document.getElementById('client-note-status');
+            const save = async () => {
+                clearTimeout(noteTimer);
+                const note = el.value.trim();
+                if (note === noteSaved.trim()) return;
+                status.textContent = 'Сохраняю…';
+                try {
+                    await apiRequest('/api/admin/client/note', { userId: o.userId, note });
+                    noteSaved = note;
+                    if (o.client) o.client.note = note;
+                    status.textContent = '✓ Сохранено';
+                } catch (e) {
+                    status.textContent = '❌ ' + e.message;
+                }
+            };
+            el.addEventListener('input', () => { status.textContent = ''; clearTimeout(noteTimer); noteTimer = setTimeout(save, 1000); });
+            el.addEventListener('blur', save);
         }
 
         const OPTION_NAMES = {
@@ -1060,6 +1140,10 @@
                 { source: 'prices', key: 'rates.starToUah', label: 'Гривен за 1 ⭐️', type: 'number', step: 0.01,
                   hint: 'Цена в звёздах = гривны ÷ это число' }
             ]},
+            { icon: 'fa-bolt', title: 'Быстрые ответы', single: true, fields: [
+                { source: 'settings', key: 'quick_replies', label: 'Шаблоны (по одному на строку, до 6)', type: 'textarea',
+                  hint: 'Появляются кнопками, когда вы нажимаете «Написать клиенту» или «↩️ Ответить»: одно нажатие — и шаблон ушёл клиенту' }
+            ]},
             { icon: 'fa-credit-card', title: 'Реквизиты', single: true, fields: [
                 { source: 'settings', key: 'payment_card', label: 'Номер карты (UAH)', type: 'text',
                   hint: 'Пусто — клиент не сможет выбрать оплату картой' },
@@ -1093,6 +1177,8 @@
                                     <label for="${fieldId(f)}">${esc(f.label)}</label>
                                     ${f.type === 'checkbox'
                                         ? `<input id="${fieldId(f)}" type="checkbox" style="width:24px;height:24px;" ${res[f.source][f.key] ? 'checked' : ''}>`
+                                        : f.type === 'textarea'
+                                        ? `<textarea id="${fieldId(f)}" class="client-note" rows="5" maxlength="1000">${esc(res[f.source][f.key] ?? '')}</textarea>`
                                         : `<input id="${fieldId(f)}" type="${f.type}" ${f.step ? `step="${f.step}" inputmode="decimal"` : ''}
                                            value="${esc(res[f.source][f.key] ?? '')}">`}
                                     ${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ''}

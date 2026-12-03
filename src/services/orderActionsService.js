@@ -233,12 +233,44 @@ async function openAdminChat(bot, orderId, chatStatuses) {
     await bot.telegram.sendMessage(process.env.ADMIN_ID,
         `✍️ Пишите клиенту ${escapeHtml(order.username)} (#${shortId(order)}). Всё, что вы отправите, уйдёт ему от имени бота.\n` +
         'Ответ свайпом на сообщение другого клиента уйдёт тому клиенту. Выйти: кнопка ниже или /endchat',
-        { parse_mode: 'HTML', ...Markup.inlineKeyboard([[Markup.button.callback('✖️ Закончить диалог', 'chat_close')]]) });
+        { parse_mode: 'HTML', ...Markup.inlineKeyboard([
+            ...(await quickReplyRows(order)),
+            [Markup.button.callback('✖️ Закончить диалог', 'chat_close')]
+        ]) });
     return done(order, 'Откройте чат с ботом — сообщения уйдут клиенту.');
+}
+
+// ==========================================
+// БЫСТРЫЕ ОТВЕТЫ: шаблоны из настройки quick_replies (по строке на шаблон)
+// ==========================================
+const MAX_QUICK_REPLIES = 6;
+async function getQuickReplies() {
+    const raw = await getSetting('quick_replies');
+    return String(raw || '').split('\n').map(s => s.trim()).filter(Boolean).slice(0, MAX_QUICK_REPLIES);
+}
+
+async function quickReplyRows(order) {
+    const replies = await getQuickReplies();
+    return replies.map((text, i) => [Markup.button.callback('⚡️ ' + (text.length > 40 ? text.slice(0, 39) + '…' : text), `qr_${i}_${order.id}`)]);
+}
+
+// Отправить клиенту шаблон №index — так же, как обычное сообщение художницы (с заголовком «Художница · заказ #…»)
+async function sendQuickReply(bot, orderId, index, chatStatuses) {
+    const order = await findOrder(orderId);
+    if (!order || !chatStatuses.includes(order.status)) return fail('Заказ закрыт, переписка недоступна');
+    const text = (await getQuickReplies())[Number(index)];
+    if (!text) return fail('Шаблон не найден — возможно, его изменили в настройках');
+    const delivered = await tellClient(bot, order.userId, (t) => bot.telegram.sendMessage(order.userId,
+        `${t('chat_from_artist', { orderId: shortId(order) })}\n${escapeHtml(text)}`, { parse_mode: 'HTML' }));
+    if (!delivered) return fail('Не доставлено: возможно, клиент заблокировал бота.');
+    // Ответ клиента вернётся по этому заказу
+    await setActiveChat(order.userId, order.id);
+    return done(order, `Отправлено: «${text}»`);
 }
 
 module.exports = {
     MAX_DUE_DAYS, REFUNDABLE_STATUSES, canRefundStars, revisionsNote,
     acceptOrder, declineOrder, banUser, confirmPayment, rejectPayment,
-    sendSketch, completeOrder, changeDueDate, refundStars, openAdminChat
+    sendSketch, completeOrder, changeDueDate, refundStars, openAdminChat,
+    getQuickReplies, sendQuickReply
 };

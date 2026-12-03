@@ -26,6 +26,7 @@ test/                 ← автотесты
 | Форму заказа / страницу отзыва / админку | `public/index.html`, `public/review.html`, `public/admin.html` |
 | Главное меню бота, /start, FAQ, «Очередь», «Мои заказы» | `src/bot/menu.js` (раскладка кнопок — `getMainMenu` в `src/bot/common.js`) |
 | Подсказки команд при вводе «/» | `src/bot/commands.js` |
+| Быстрые ответы художницы | шаблоны — в админке (Настройки), логика — `sendQuickReply` в `src/services/orderActionsService.js` |
 | Что художница может сделать с заказом (принять, оплата, скетч, арт, срок, возврат) | `src/services/orderActionsService.js` (логика) + `public/admin.html` (экран заказа) |
 | Уведомления художнице «… · Открыть в админке» | `src/services/adminNotifyService.js` |
 | Способы оплаты, Telegram Stars | `src/bot/payments.js` |

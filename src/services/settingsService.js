@@ -19,6 +19,8 @@ const SETTINGS_SCHEMA = {
     art_credit:            { type: 'string', max: 64, default: '@ronicab' }, // кого отметить при публикации арта (подпись к готовому арту; пусто = без строки)
     daily_digest:          { type: 'bool', default: true },            // утренняя сводка художнице
     digest_hour:           { type: 'int', min: 0, max: 23, default: 10 },  // во сколько (по Киеву) приходит сводка
+    // Быстрые ответы в переписке: по шаблону на строку (до 6)
+    quick_replies:         { type: 'string', max: 1000, default: 'Спасибо за заказ! Скоро приступлю 🎨\nПолучила, отвечу чуть позже 💜\nОплату получила, спасибо!\nСкетч будет в ближайшие дни ✏️' },
 };
 
 function normalizeValue(key, raw) {
