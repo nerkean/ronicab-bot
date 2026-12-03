@@ -1032,9 +1032,12 @@
                 { source: 'settings', key: 'payment_timeout_hours', label: 'Часов на оплату', type: 'number', step: 1,
                   hint: 'Потом заказ снимается, место уходит следующему' },
                 { source: 'settings', key: 'work_days', label: 'Дней на работу', type: 'number', step: 1,
-                  hint: 'Срок готовности после оплаты, его видит клиент. По заказу можно изменить кнопкой в боте' },
+                  hint: 'Срок готовности после оплаты, его видит клиент. По заказу можно изменить на экране заказа' },
                 { source: 'settings', key: 'free_revisions', label: 'Бесплатных правок скетча', type: 'number', step: 1,
-                  hint: 'Дальше правки обсуждаются отдельно' }
+                  hint: 'Дальше правки обсуждаются отдельно' },
+                { source: 'settings', key: 'daily_digest', label: 'Утренняя сводка в бот', type: 'checkbox',
+                  hint: 'Раз в день: новые заявки, чеки на проверку, сроки. Если дел нет и в работе пусто — не приходит' },
+                { source: 'settings', key: 'digest_hour', label: 'Час сводки (по Киеву, 0–23)', type: 'number', step: 1 }
             ]},
             { icon: 'fa-tags', title: 'Прайс, ₴', fields: [
                 { source: 'prices', key: 'formats.fullBody', label: 'В полный рост', type: 'number', step: 1 },
@@ -1070,7 +1073,9 @@
                 { source: 'settings', key: 'rules_channel', label: 'Канал для /post_rules', type: 'text',
                   hint: '@username канала, бот должен быть в нём админом' },
                 { source: 'settings', key: 'banner_url', label: 'Картинка приветствия /start (ссылка)', type: 'text',
-                  hint: 'Пусто — первая работа из портфолио' }
+                  hint: 'Пусто — первая работа из портфолио' },
+                { source: 'settings', key: 'art_credit', label: 'Отметка в подписи к готовому арту', type: 'text',
+                  hint: 'Например @ronicab: клиент увидит «если будете публиковать арт, отметьте @ronicab». Пусто — без этой строки' }
             ]}
         ];
         const fieldId = (f) => `set-${f.source}-${f.key.replace(/\./g, '-')}`;

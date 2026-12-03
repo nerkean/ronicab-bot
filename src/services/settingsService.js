@@ -16,6 +16,9 @@ const SETTINGS_SCHEMA = {
     reviews_channel_url:   { type: 'url', default: '' },               // ссылка на канал отзывов (кнопка в /post_rules)
     rules_channel:         { type: 'string', max: 64, default: '' },   // @канал или -100… id, куда /post_rules публикует пост
     banner_url:            { type: 'url', default: '' },               // картинка в /start (пусто = первая работа из портфолио)
+    art_credit:            { type: 'string', max: 64, default: '@ronicab' }, // кого отметить при публикации арта (подпись к готовому арту; пусто = без строки)
+    daily_digest:          { type: 'bool', default: true },            // утренняя сводка художнице
+    digest_hour:           { type: 'int', min: 0, max: 23, default: 10 },  // во сколько (по Киеву) приходит сводка
 };
 
 function normalizeValue(key, raw) {

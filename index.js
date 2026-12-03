@@ -70,6 +70,8 @@ const { startPaymentExpiryJob } = require('./src/services/queueService');
 const { startMaintenanceJobs } = require('./src/services/maintenanceService');
 const { startRatesJob } = require('./src/services/ratesService');
 const { startDeadlineJob } = require('./src/services/deadlineService');
+const { startDigestJob } = require('./src/services/digestService');
+const { setupBotCommands } = require('./src/bot/commands');
 const { setAlertBot, reportError } = require('./src/services/alertService');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -88,6 +90,7 @@ mongoose.connect(process.env.MONGO_URI)
         startMaintenanceJobs();
         startRatesJob();
         startDeadlineJob(bot);
+        startDigestJob(bot);
     })
     .catch(err => reportError('MongoDB connect', err));
 
@@ -95,6 +98,9 @@ mongoose.connect(process.env.MONGO_URI)
 mongoose.connection.on('disconnected', () => {
     if (!shuttingDown) reportError('MongoDB', new Error('Соединение с базой потеряно, mongoose пытается переподключиться'));
 });
+
+// Подсказки команд при вводе «/» (на языке клиента, у художницы — плюс админские)
+setupBotCommands(bot.telegram).catch(e => reportError('setMyCommands', e));
 
 const app = createServer(bot);
 let server;

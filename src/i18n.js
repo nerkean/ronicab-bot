@@ -57,6 +57,6 @@ function escapeHtml(str) {
 }
 
 module.exports = {
-    LANGS, LANG_NAMES, LOCALES,
+    LANGS, LANG_NAMES, LOCALES, RU_SPEAKING,
     detectLang, normalizeLang, makeT, allTranslations, getUserLang, getUserT, escapeHtml
 };

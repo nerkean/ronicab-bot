@@ -7,7 +7,7 @@ const Order = require('../models/Order');
 const BannedUser = require('../models/BannedUser');
 const { getUserT, getUserLang, escapeHtml } = require('../i18n');
 const { getSetting } = require('./settingsService');
-const { withQueueLock, countActiveOrders, paymentDeadlineFromNow, buildPaymentRequest, notifyWaitlistMovement, declineUnpaidOrdersOf } = require('./queueService');
+const { withQueueLock, countActiveOrders, paymentDeadlineFromNow, buildPaymentRequest, notifyWaitlistMovement, waitlistPosition, declineUnpaidOrdersOf } = require('./queueService');
 const { shortId, setActiveChat } = require('./chatService');
 const { dueDateFromNow, endOfDayAfter, formatDueDate } = require('./deadlineService');
 
@@ -61,11 +61,12 @@ async function acceptOrder(bot, orderId) {
     if (!result) return fail('Заказ уже обработан');
 
     const { order, goesToWaitlist } = result;
+    const pos = goesToWaitlist ? await waitlistPosition(order) : null;
     const delivered = await tellClient(bot, order.userId, async (t) => {
-        if (goesToWaitlist) await bot.telegram.sendMessage(order.userId, t('order_queued'), { parse_mode: 'HTML' });
+        if (goesToWaitlist) await bot.telegram.sendMessage(order.userId, t('order_queued', { pos }), { parse_mode: 'HTML' });
         else await bot.telegram.sendMessage(order.userId, ...(await buildPaymentRequest(t, order, 'order_accepted')));
     });
-    return done(order, (goesToWaitlist ? 'Мест нет — заказ в листе ожидания.' : 'Принят, клиенту отправлены способы оплаты.') + clientWarning(delivered), { goesToWaitlist, delivered });
+    return done(order, (goesToWaitlist ? `Мест нет — заказ в листе ожидания (${pos}-й).` : 'Принят, клиенту отправлены способы оплаты.') + clientWarning(delivered), { goesToWaitlist, delivered });
 }
 
 async function declineOrder(bot, orderId) {
@@ -156,10 +157,13 @@ async function completeOrder(bot, orderId, photo) {
 
     const tClient = await getUserT(order.userId);
     const lang = await getUserLang(order.userId);
+    // Подпись: «арт готов» + номер заказа и просьба отметить художницу при публикации (art_credit в настройках)
+    const credit = await getSetting('art_credit');
+    const caption = tClient('art_ready') + (credit ? '\n\n' + tClient('art_credit_line', { orderId: shortId(order), tag: escapeHtml(credit) }) : '');
     let sent;
     try {
         sent = await bot.telegram.sendPhoto(order.userId, photoInput(photo), {
-            caption: tClient('art_ready'),
+            caption,
             parse_mode: 'HTML',
             ...Markup.inlineKeyboard([[Markup.button.webApp(tClient('btn_review_tip'), `${process.env.WEBAPP_URL}/review.html?orderId=${order.id}&lang=${lang}`)]])
         });

@@ -1,8 +1,10 @@
-// Главное меню: /start, язык, FAQ, соцсети, портфолио, донаты, «Мои заказы».
+// Главное меню: /start, язык, FAQ, соцсети, портфолио, очередь, донаты, «Мои заказы».
 const { Markup } = require('telegraf');
 const Order = require('../models/Order');
 const User = require('../models/User');
 const { LANGS, LANG_NAMES, makeT, allTranslations, escapeHtml } = require('../i18n');
+const { isCommissionsOpen } = require('../services/commissionsService');
+const { countActiveOrders, waitlistPosition } = require('../services/queueService');
 const { getSettings, getSetting } = require('../services/settingsService');
 const { getPublicPrices } = require('../services/priceService');
 const { CHAT_STATUSES } = require('../services/chatService');
@@ -99,6 +101,32 @@ module.exports = function register(bot) {
         )));
     };
 
+    // Свободные места, лист ожидания и примерный срок — то же, что форма показывает в плашке очереди
+    const queueHandler = async (ctx) => {
+        const formButton = Markup.inlineKeyboard([[Markup.button.webApp(ctx.t('btn_order'), `${process.env.WEBAPP_URL}/index.html`)]]);
+        if (!await isCommissionsOpen()) return ctx.reply(ctx.t('queue_closed'), { parse_mode: 'HTML', ...formButton });
+
+        const [s, active, waitlist] = await Promise.all([
+            getSettings(), countActiveOrders(), Order.countDocuments({ status: 'waitlist' })
+        ]);
+        const free = Math.max(s.max_slots - active, 0);
+        const text = ctx.t('queue_status', { free, max: s.max_slots, waitlist, days: s.work_days }) +
+            '\n\n' + ctx.t(free > 0 ? 'queue_hint_free' : 'queue_hint_full');
+        await ctx.reply(text, { parse_mode: 'HTML', ...formButton });
+    };
+
+    // «Что дальше» по заказу — одна строка, чтобы клиенту не нужно было спрашивать художницу
+    async function nextStepText(t, order) {
+        switch (order.status) {
+            case 'pending': return t('next_pending');
+            case 'waitlist': return t('next_waitlist', { pos: await waitlistPosition(order) });
+            case 'awaiting_payment': return t(order.receiptSentAt ? 'next_awaiting_receipt' : 'next_awaiting_payment');
+            case 'accepted': return t({ sent: 'next_sketch_sent', revision_requested: 'next_sketch_fix', approved: 'next_sketch_ok' }[order.sketchStatus] || 'next_accepted');
+            case 'completed': return order.rating > 0 ? null : t('next_completed');
+            default: return null;
+        }
+    }
+
     const donateHandler = (ctx) => {
         return ctx.reply(ctx.t('donate_text'), Markup.inlineKeyboard([
             [Markup.button.callback('50 ⭐️', 'donate_50'), Markup.button.callback('100 ⭐️', 'donate_100')],
@@ -120,9 +148,16 @@ module.exports = function register(bot) {
             if (CHAT_STATUSES.includes(order.status)) {
                 keyboard.push([Markup.button.callback(t('btn_chat'), `chat_open_${order._id}`)]);
             }
-            if (order.status === 'pending' || order.status === 'waitlist') {
-                keyboard.push([Markup.button.callback('❌ ' + ctx.t('cancel'), `client_cancel_${order._id}`)]);
+            if (order.status === 'awaiting_payment' && !order.receiptSentAt) {
+                keyboard.unshift([Markup.button.callback(t('btn_pay'), `pay_${order._id}`)]);
             }
+            if (order.status === 'completed' && !(order.rating > 0)) {
+                keyboard.push([Markup.button.webApp(t('btn_review_tip'), `${process.env.WEBAPP_URL}/review.html?orderId=${order._id}&lang=${ctx.userLang}`)]);
+            }
+            if (order.status === 'pending' || order.status === 'waitlist') {
+                keyboard.push([Markup.button.callback(ctx.t('cancel'), `client_cancel_${order._id}`)]);
+            }
+            const next = await nextStepText(t, order);
             const sketchLine = (order.status === 'accepted' && order.dueDate
                 ? `\n📅 <b>${t('order_label_due')}:</b> ${formatDueDate(t, order.dueDate)}`
                 : '') + (order.status === 'accepted' && order.sketchStatus
@@ -130,16 +165,19 @@ module.exports = function register(bot) {
                 : '');
 
             const dateStr = new Date(order.createdAt).toLocaleDateString(t('date_locale'));
-            const descText = order.description ? escapeHtml(order.description) : t('order_no_details');
+            // Длинное ТЗ в карточке не нужно: клиент писал его сам, главное — статус и что дальше
+            const desc = order.description || '';
+            const descText = desc ? escapeHtml(desc.length > 300 ? desc.slice(0, 300) + '…' : desc) : t('order_no_details');
 
+            // Сверху — статус и «что дальше», ниже — детали заказа
             const orderText =
-                `📦 <b>ID:</b> <code>${order._id.toString().slice(-6)}</code>\n` +
+                `<b>${statusText}</b> · <code>#${order._id.toString().slice(-6)}</code>` +
+                (next ? `\n➡️ <i>${next}</i>` : '') + sketchLine + '\n\n' +
                 `🎨 <b>${t('order_label_format')}:</b> ${escapeHtml(order.format)}\n` +
                 `🖌 <b>${t('order_label_color')}:</b> ${escapeHtml(order.color)}\n` +
                 `💰 <b>${t('order_label_price')}:</b> ${order.priceUah || order.price} ${t('order_currency')}\n` +
                 `📅 <b>${t('order_label_date')}:</b> ${dateStr}\n` +
-                `📝 <b>${t('order_label_details')}:</b> ${descText}\n\n` +
-                `📌 <b>${t('order_label_status')}:</b> ${statusText}` + sketchLine;
+                `📝 <b>${t('order_label_details')}:</b> ${descText}`;
 
             const extra = { parse_mode: 'HTML', ...Markup.inlineKeyboard(keyboard) };
             // Подпись к фото ограничена 1024 символами, длинное ТЗ отправляем текстом
@@ -173,6 +211,9 @@ module.exports = function register(bot) {
 
     bot.hears(allTranslations('btn_portfolio'), portfolioHandler);
     bot.command('portfolio', portfolioHandler);
+
+    bot.hears(allTranslations('btn_queue'), queueHandler);
+    bot.command('queue', queueHandler);
 
     bot.hears(allTranslations('btn_donate'), donateHandler);
     bot.command('donate', donateHandler);

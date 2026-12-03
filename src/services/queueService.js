@@ -51,25 +51,55 @@ async function buildPaymentRequest(t, order, localeKey, extraVars = {}) {
     return [text, { parse_mode: 'HTML', ...paymentMethodsKeyboard(t, order.id) }];
 }
 
+// Место в листе ожидания (1 — следующий). Очередь двигается по createdAt, как в promoteWaitlistUnlocked.
+async function waitlistPosition(order) {
+    return 1 + await Order.countDocuments({ status: 'waitlist', createdAt: { $lt: order.createdAt } });
+}
+
+// Очередь сдвинулась — каждому в листе ожидания его новое место
+async function notifyWaitlistPositions(bot) {
+    const waiting = await Order.find({ status: 'waitlist' }).sort({ createdAt: 1 }).select('userId createdAt');
+    for (const [i, order] of waiting.entries()) {
+        try {
+            const tClient = await getUserT(order.userId);
+            await bot.telegram.sendMessage(order.userId, tClient('waitlist_moved', { orderId: order.id.slice(-6), pos: i + 1 }), { parse_mode: 'HTML' });
+        } catch (e) {
+            console.error(`[Очередь] Не удалось сообщить место юзеру ${order.userId}:`, e.message);
+        }
+    }
+}
+
 // Без блокировки — вызывать только изнутри withQueueLock
 async function promoteWaitlistUnlocked(bot) {
     const maxSlots = await getSetting('max_slots');
-    while (await countActiveOrders() < maxSlots) {
-        const next = await Order.findOneAndUpdate(
-            { status: 'waitlist' },
-            { status: 'awaiting_payment', paymentDeadline: await paymentDeadlineFromNow(), receiptSentAt: null, paymentReminderSentAt: null },
-            { sort: { createdAt: 1 }, returnDocument: 'after' }
-        );
-        if (!next) return;
-
-        try {
-            const tClient = await getUserT(next.userId);
-            await bot.telegram.sendMessage(next.userId, ...(await buildPaymentRequest(tClient, next, 'queue_reached')));
-        } catch (e) {
-            console.error(`[Очередь] Не удалось написать юзеру ${next.userId}:`, e.message);
+    let promoted = 0;
+    try {
+        while (await countActiveOrders() < maxSlots) {
+            if (!await promoteNext(bot)) return;
+            promoted++;
         }
-        await notifyAdminAboutOrderEvent(bot.telegram, next, '🚦 <b>Заказ из очереди перешёл к оплате</b>');
+    } finally {
+        if (promoted) await notifyWaitlistPositions(bot);
     }
+}
+
+// Следующий из листа ожидания → к оплате. false — лист пуст.
+async function promoteNext(bot) {
+    const next = await Order.findOneAndUpdate(
+        { status: 'waitlist' },
+        { status: 'awaiting_payment', paymentDeadline: await paymentDeadlineFromNow(), receiptSentAt: null, paymentReminderSentAt: null },
+        { sort: { createdAt: 1 }, returnDocument: 'after' }
+    );
+    if (!next) return false;
+
+    try {
+        const tClient = await getUserT(next.userId);
+        await bot.telegram.sendMessage(next.userId, ...(await buildPaymentRequest(tClient, next, 'queue_reached')));
+    } catch (e) {
+        console.error(`[Очередь] Не удалось написать юзеру ${next.userId}:`, e.message);
+    }
+    await notifyAdminAboutOrderEvent(bot.telegram, next, '🚦 <b>Заказ из очереди перешёл к оплате</b>');
+    return true;
 }
 
 // Освободился слот (заказ завершён/отменён/удалён/просрочен) — двигаем очередь
@@ -166,6 +196,7 @@ module.exports = {
     ACTIVE_STATUSES,
     withQueueLock,
     countActiveOrders,
+    waitlistPosition,
     paymentDeadlineFromNow,
     buildPaymentRequest,
     notifyWaitlistMovement,

@@ -60,8 +60,9 @@ async function editMessageSafe(ctx, appendHtml) {
 function getMainMenu(ctx) {
     return Markup.keyboard([
         [ctx.t('btn_portfolio'), ctx.t('btn_orders')],
-        [ctx.t('btn_socials'), ctx.t('btn_help')],
-        [ctx.t('btn_lang'), ctx.t('btn_donate')]
+        [ctx.t('btn_queue'), ctx.t('btn_help')],
+        [ctx.t('btn_socials'), ctx.t('btn_donate')],
+        [ctx.t('btn_lang')]
     ]).resize();
 }
 
