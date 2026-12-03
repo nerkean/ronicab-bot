@@ -1,6 +1,6 @@
 // Настройки, которые художница меняет сама в админке (вкладка «Настройки»).
 // Хранятся в коллекции Settings как пары key/value.
-const Settings = require('./models/Settings');
+const Settings = require('../models/Settings');
 
 const SETTINGS_SCHEMA = {
     commissions_open:      { type: 'bool', default: true },                // принимаются ли новые заказы

@@ -55,14 +55,14 @@ function runIndex(env) {
     const mongo = await MongoMemoryServer.create();
     const mongoose = require(path.join(ROOT, 'node_modules/mongoose'));
     await mongoose.connect(mongo.getUri());
-    const Order = P('models/Order');
-    const User = P('models/User');
-    const Settings = P('models/Settings');
-    const BannedUser = P('models/BannedUser');
-    const ChatMessage = P('models/ChatMessage');
-    const bot = P('bot');
+    const Order = P('src/models/Order');
+    const User = P('src/models/User');
+    const Settings = P('src/models/Settings');
+    const BannedUser = P('src/models/BannedUser');
+    const ChatMessage = P('src/models/ChatMessage');
+    const bot = P('src/bot');
     bot.botInfo = { id: 999, is_bot: true, username: 'test_bot', first_name: 'T' };
-    const app = P('server')(bot);
+    const app = P('src/server')(bot);
     const srv = app.listen(0);
     const base = `http://127.0.0.1:${srv.address().port}`;
 
@@ -185,7 +185,7 @@ function runIndex(env) {
     check('Забаненный не может удалить данные (и бан не снимается)', await Order.exists({ userId: 312 }) && await BannedUser.exists({ userId: 312 }));
 
     // ---------- Уборка старых референсов ----------
-    const { purgeOldReferences } = P('maintenanceService');
+    const { purgeOldReferences } = P('src/services/maintenanceService');
     const old = new Date(realNow() - 100 * 86400e3);
     const oldClosed = await mk({ userId: 320, status: 'completed', imageBase64: 'data:x', createdAt: old });
     const oldOpen = await mk({ userId: 321, status: 'accepted', imageBase64: 'data:x', createdAt: old });
@@ -195,7 +195,7 @@ function runIndex(env) {
         !(await Order.findById(oldClosed.id)).imageBase64 && (await Order.findById(oldOpen.id)).imageBase64 && (await Order.findById(freshClosed.id)).imageBase64);
 
     // ---------- Алерты ----------
-    const { setAlertBot, reportError, resetAlertState } = P('alertService');
+    const { setAlertBot, reportError, resetAlertState } = P('src/services/alertService');
     setAlertBot(bot);
     resetAlertState();
     calls.length = 0;

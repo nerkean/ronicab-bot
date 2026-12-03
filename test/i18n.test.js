@@ -21,7 +21,7 @@ function initData(user) {
 const tgHash = (user) => '#tgWebAppData=' + encodeURIComponent(initData(user)) + '&tgWebAppVersion=8.0&tgWebAppPlatform=tdesktop&tgWebAppThemeParams=%7B%7D';
 
 (async () => {
-    const { detectLang, makeT, normalizeLang } = P('i18n');
+    const { detectLang, makeT, normalizeLang } = P('src/i18n');
     check('detectLang: uk→uk, uk-UA→uk, ru→ru, be→ru, kk→ru, de→en, пусто→en',
         detectLang('uk') === 'uk' && detectLang('uk-UA') === 'uk' && detectLang('ru') === 'ru' && detectLang('be') === 'ru' && detectLang('kk') === 'ru' && detectLang('de') === 'en' && detectLang(undefined) === 'en');
     check('normalizeLang: мусор → ru', normalizeLang('xx') === 'ru' && normalizeLang(undefined) === 'ru' && normalizeLang('uk') === 'uk');
@@ -30,12 +30,12 @@ const tgHash = (user) => '#tgWebAppData=' + encodeURIComponent(initData(user)) +
     const mongo = await MongoMemoryServer.create();
     const mongoose = require(path.join(ROOT, 'node_modules/mongoose'));
     await mongoose.connect(mongo.getUri());
-    const Order = P('models/Order'), User = P('models/User');
+    const Order = P('src/models/Order'), User = P('src/models/User');
 
     const { Telegram } = require(path.join(ROOT, 'node_modules/telegraf'));
     const calls = [];
     Telegram.prototype.callApi = async function (method, payload) { calls.push({ method, payload }); return method.startsWith('send') ? { message_id: 1 } : true; };
-    const bot = P('bot');
+    const bot = P('src/bot');
     bot.botInfo = { id: 999, is_bot: true, username: 'test_bot', first_name: 'T' };
     let uid = 0;
     const msg = (from, text) => bot.handleUpdate({ update_id: ++uid, message: { message_id: uid, from, chat: { id: from.id, type: 'private' }, date: 1, text, ...(text.startsWith('/') ? { entities: [{ type: 'bot_command', offset: 0, length: text.split(' ')[0].length }] } : {}) } });
@@ -88,7 +88,7 @@ const tgHash = (user) => '#tgWebAppData=' + encodeURIComponent(initData(user)) +
     check('Неизвестный язык в базе → русский, без падения', /Частые вопросы/.test(sentTo(503).at(-1)?.payload.text || ''));
 
     // --- Страницы Mini App ---
-    const app = P('server')(bot);
+    const app = P('src/server')(bot);
     const srv = app.listen(0);
     const base = `http://127.0.0.1:${srv.address().port}`;
     const r = await fetch(base + '/api/locales/uk');

@@ -27,13 +27,13 @@ const tgHash = (user) => '#tgWebAppData=' + encodeURIComponent(initData(user)) +
     const mongo = await MongoMemoryServer.create();
     const mongoose = require(path.join(ROOT, 'node_modules/mongoose'));
     await mongoose.connect(mongo.getUri());
-    const Order = P('models/Order');
+    const Order = P('src/models/Order');
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
     const legacy = await Order.create({ userId: 5, username: '<img src=x onerror=alert(1)>', format: 'Avatar', color: 'Sketch', status: 'completed', priceUah: 100, imageBase64: 'data:image/png;base64,' + png });
 
     const { Telegram } = require(path.join(ROOT, 'node_modules/telegraf'));
     Telegram.prototype.callApi = async () => ({ message_id: 1 });
-    const app = P('server')(P('bot'));
+    const app = P('src/server')(P('src/bot'));
     const srv = app.listen(0);
     const base = `http://127.0.0.1:${srv.address().port}`;
 

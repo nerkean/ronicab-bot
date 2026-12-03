@@ -4,10 +4,10 @@ const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const BannedUser = require('../models/BannedUser');
 const { getUserT, escapeHtml } = require('../i18n');
-const { getSetting } = require('../settingsService');
-const { withQueueLock, countActiveOrders, paymentDeadlineFromNow, buildPaymentRequest, notifyWaitlistMovement, declineUnpaidOrdersOf } = require('../queueService');
-const { shortId, setActiveChat } = require('../chatService');
-const { dueDateFromNow, formatDueDate } = require('../deadlineService');
+const { getSetting } = require('../services/settingsService');
+const { withQueueLock, countActiveOrders, paymentDeadlineFromNow, buildPaymentRequest, notifyWaitlistMovement, declineUnpaidOrdersOf } = require('../services/queueService');
+const { shortId, setActiveChat } = require('../services/chatService');
+const { dueDateFromNow, formatDueDate } = require('../services/deadlineService');
 const { adminOnly, findOwnOrder, editMessageSafe, workKeyboard } = require('./common');
 
 module.exports = function register(bot) {

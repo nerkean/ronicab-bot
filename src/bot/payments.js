@@ -2,10 +2,10 @@
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const { escapeHtml } = require('../i18n');
-const { getSetting } = require('../settingsService');
-const { buildPaymentRequest } = require('../queueService');
-const { setActiveChat } = require('../chatService');
-const { dueDateFromNow, formatDueDate } = require('../deadlineService');
+const { getSetting } = require('../services/settingsService');
+const { buildPaymentRequest } = require('../services/queueService');
+const { setActiveChat } = require('../services/chatService');
+const { dueDateFromNow, formatDueDate } = require('../services/deadlineService');
 const { findOwnOrder, workKeyboard } = require('./common');
 
 module.exports = function register(bot) {

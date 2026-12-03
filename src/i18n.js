@@ -4,7 +4,7 @@ const User = require('./models/User');
 // Порядок важен: так языки идут в меню выбора
 const LANGS = ['ru', 'uk', 'en'];
 const DEFAULT_LANG = 'ru';
-const LOCALES = Object.fromEntries(LANGS.map(lang => [lang, require(`./locales/${lang}.json`)]));
+const LOCALES = Object.fromEntries(LANGS.map(lang => [lang, require(`../locales/${lang}.json`)]));
 const LANG_NAMES = { ru: '🇷🇺 Русский', uk: '🇺🇦 Українська', en: '🇬🇧 English' };
 
 // Остальные языки СНГ чаще всего понимают русский

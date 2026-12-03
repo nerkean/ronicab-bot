@@ -19,8 +19,8 @@ const run = (args) => {
     const mongo = await MongoMemoryServer.create();
     const mongoose = require(path.join(ROOT, 'node_modules/mongoose'));
     await mongoose.connect(mongo.getUri('source'));
-    const Order = P('models/Order'), User = P('models/User'), Settings = P('models/Settings'), BannedUser = P('models/BannedUser');
-    const { getPriceConfig, updatePriceConfig } = P('priceService');
+    const Order = P('src/models/Order'), User = P('src/models/User'), Settings = P('src/models/Settings'), BannedUser = P('src/models/BannedUser');
+    const { getPriceConfig, updatePriceConfig } = P('src/services/priceService');
 
     // Исходные данные
     await Order.create({ userId: 1, username: '@a', format: 'Avatar', status: 'completed', priceUah: 100, rating: 5, reviewText: 'супер', tipAmount: 50, paymentDeadline: new Date('2026-11-01T10:00:00Z'), imageBase64: 'data:image/png;base64,AAAA' });
@@ -31,7 +31,7 @@ const run = (args) => {
     await Settings.create({ key: 'payment_card', value: '4441 0000' });
     await getPriceConfig(); await updatePriceConfig({ 'formats.avatar': 123 });
 
-    const { buildBackupData } = P('backupService');
+    const { buildBackupData } = P('src/services/backupService');
     const file = path.join(DIR, 'test-backup.json');
     fs.writeFileSync(file, JSON.stringify(await buildBackupData(), null, 2));
     const original = await Order.find().select('-imageBase64').sort({ userId: 1 }).lean();

@@ -3,10 +3,10 @@ const { Markup } = require('telegraf');
 const Order = require('../models/Order');
 const User = require('../models/User');
 const { LANGS, LANG_NAMES, makeT, allTranslations, escapeHtml } = require('../i18n');
-const { getSettings, getSetting } = require('../settingsService');
-const { getPublicPrices } = require('../priceService');
-const { CHAT_STATUSES } = require('../chatService');
-const { formatDueDate } = require('../deadlineService');
+const { getSettings, getSetting } = require('../services/settingsService');
+const { getPublicPrices } = require('../services/priceService');
+const { CHAT_STATUSES } = require('../services/chatService');
+const { formatDueDate } = require('../services/deadlineService');
 const { PORTFOLIO, MAX_DONATE_STARS, getMainMenu } = require('./common');
 
 module.exports = function register(bot) {

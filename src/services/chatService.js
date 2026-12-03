@@ -2,10 +2,10 @@
 // Сообщения копируются (copyMessage), а не пересылаются: клиент не видит аккаунт художницы.
 const mongoose = require('mongoose');
 const { Markup } = require('telegraf');
-const Order = require('./models/Order');
-const User = require('./models/User');
-const ChatMessage = require('./models/ChatMessage');
-const { escapeHtml } = require('./i18n');
+const Order = require('../models/Order');
+const User = require('../models/User');
+const ChatMessage = require('../models/ChatMessage');
+const { escapeHtml } = require('../i18n');
 
 // По каким заказам можно переписываться: от заявки до готового арта
 const CHAT_STATUSES = ['pending', 'waitlist', 'awaiting_payment', 'accepted'];

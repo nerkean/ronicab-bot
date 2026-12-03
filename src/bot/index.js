@@ -1,7 +1,7 @@
 // Сборка бота из модулей. Порядок регистрации важен:
 // middleware (антиспам → язык → бан) → сцены и сессии → обработчики → пересылка переписки (ловит всё остальное) → catch.
 const { Telegraf } = require('telegraf');
-const { reportError } = require('../alertService');
+const { reportError } = require('../services/alertService');
 
 const bot = new Telegraf(process.env.BOT_TOKEN);
 

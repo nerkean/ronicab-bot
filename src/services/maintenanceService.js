@@ -1,5 +1,5 @@
 // Плановая уборка данных (раз в сутки).
-const Order = require('./models/Order');
+const Order = require('../models/Order');
 const { reportError } = require('./alertService');
 
 const RUN_INTERVAL_MS = 24 * 60 * 60 * 1000;

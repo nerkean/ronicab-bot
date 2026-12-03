@@ -63,14 +63,14 @@ function validateEnv() {
 }
 
 const mongoose = require('mongoose');
-const bot = require('./bot');
-const createServer = require('./server');
-const { startAutoBackups } = require('./backupService');
-const { startPaymentExpiryJob } = require('./queueService');
-const { startMaintenanceJobs } = require('./maintenanceService');
-const { startRatesJob } = require('./ratesService');
-const { startDeadlineJob } = require('./deadlineService');
-const { setAlertBot, reportError } = require('./alertService');
+const bot = require('./src/bot');
+const createServer = require('./src/server');
+const { startAutoBackups } = require('./src/services/backupService');
+const { startPaymentExpiryJob } = require('./src/services/queueService');
+const { startMaintenanceJobs } = require('./src/services/maintenanceService');
+const { startRatesJob } = require('./src/services/ratesService');
+const { startDeadlineJob } = require('./src/services/deadlineService');
+const { setAlertBot, reportError } = require('./src/services/alertService');
 
 const PORT = Number(process.env.PORT) || 3000;
 setAlertBot(bot);

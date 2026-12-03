@@ -1,7 +1,7 @@
 // Автокурс USDT: курс продажи доллара из публичного API Монобанка (USDT ≈ USD).
 // Включается настройкой auto_usdt_rate. Курс звёзд остаётся ручным: у Telegram нет API для него.
 const axios = require('axios');
-const PriceConfig = require('./models/PriceConfig');
+const PriceConfig = require('../models/PriceConfig');
 const { getPriceConfig } = require('./priceService');
 const { getSetting } = require('./settingsService');
 const { reportError } = require('./alertService');

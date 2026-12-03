@@ -12,8 +12,8 @@ const H = 3600 * 1000;
     const mongo = await MongoMemoryServer.create();
     const mongoose = require(path.join(ROOT, 'node_modules/mongoose'));
     await mongoose.connect(mongo.getUri());
-    const Order = P('models/Order'), User = P('models/User'), Settings = P('models/Settings');
-    const { remindUnpaidOrders, expireUnpaidOrders } = P('queueService');
+    const Order = P('src/models/Order'), User = P('src/models/User'), Settings = P('src/models/Settings');
+    const { remindUnpaidOrders, expireUnpaidOrders } = P('src/services/queueService');
 
     const sent = [];
     const bot = { telegram: { sendMessage: async (chat, text, extra) => { sent.push({ chat: String(chat), text, extra }); return {}; } } };
@@ -45,7 +45,7 @@ const H = 3600 * 1000;
     const { Telegram } = require(path.join(ROOT, 'node_modules/telegraf'));
     const calls = [];
     Telegram.prototype.callApi = async function (method, payload) { calls.push({ method, payload }); return method === 'sendMessage' ? { message_id: 1 } : true; };
-    const realBot = P('bot');
+    const realBot = P('src/bot');
     realBot.botInfo = { id: 999, is_bot: true, username: 'test_bot', first_name: 'T' };
     const rejected = await mk({ userId: 6, paymentDeadline: new Date(Date.now() + 2 * H), receiptSentAt: new Date(), paymentReminderSentAt: new Date() });
     await realBot.handleUpdate({ update_id: 1, callback_query: { id: 'q', from: { id: 111, is_bot: false, first_name: 'A' }, chat_instance: '1',

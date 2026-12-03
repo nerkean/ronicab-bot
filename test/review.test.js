@@ -30,7 +30,7 @@ Telegram.prototype.callApi = async function (method, payload = {}) {
 // Готовый арт скачивается по ссылке Telegram — отдаём PNG 2×2
 const ART = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64');
 const axios = require(path.join(ROOT, 'node_modules/axios'));
-let artRequests = [];
+const artRequests = [];
 axios.get = async (url) => { artRequests.push(url); return { data: ART }; };
 const channelPosts = () => calls.filter(c => c.method === 'sendMessage' && String(c.payload.chat_id) === '-100500');
 
@@ -38,10 +38,10 @@ const channelPosts = () => calls.filter(c => c.method === 'sendMessage' && Strin
     const mongo = await MongoMemoryServer.create();
     const mongoose = require(path.join(ROOT, 'node_modules/mongoose'));
     await mongoose.connect(mongo.getUri());
-    const Order = P('models/Order');
-    const bot = P('bot');
+    const Order = P('src/models/Order');
+    const bot = P('src/bot');
     bot.botInfo = { id: 999, is_bot: true, username: 'test_bot', first_name: 'T' };
-    const app = P('server')(bot);
+    const app = P('src/server')(bot);
     const srv = app.listen(0);
     const base = `http://127.0.0.1:${srv.address().port}`;
 

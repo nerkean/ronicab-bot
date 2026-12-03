@@ -1,8 +1,8 @@
 // Режим «коммишки закрыты»: форма не принимает заказы, клиенты подписываются на уведомление об открытии.
 const { Markup } = require('telegraf');
-const User = require('./models/User');
+const User = require('../models/User');
 const { getSetting } = require('./settingsService');
-const { getUserT } = require('./i18n');
+const { getUserT } = require('../i18n');
 
 const NOTIFY_DELAY_MS = 50; // лимит Telegram ~30 сообщений в секунду
 

@@ -19,11 +19,11 @@ const dotenv = require('dotenv');
 const mongoose = require('mongoose');
 
 const ROOT = path.join(__dirname, '..');
-const Order = require(path.join(ROOT, 'models/Order'));
-const BannedUser = require(path.join(ROOT, 'models/BannedUser'));
-const User = require(path.join(ROOT, 'models/User'));
-const Settings = require(path.join(ROOT, 'models/Settings'));
-const PriceConfig = require(path.join(ROOT, 'models/PriceConfig'));
+const Order = require(path.join(ROOT, 'src/models/Order'));
+const BannedUser = require(path.join(ROOT, 'src/models/BannedUser'));
+const User = require(path.join(ROOT, 'src/models/User'));
+const Settings = require(path.join(ROOT, 'src/models/Settings'));
+const PriceConfig = require(path.join(ROOT, 'src/models/PriceConfig'));
 
 // Ключ в файле бэкапа → модель. Старые бэкапы (до версии 2) содержат только orders и bans.
 const COLLECTIONS = [

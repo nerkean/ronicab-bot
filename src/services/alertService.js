@@ -1,6 +1,6 @@
 // Алерты об ошибках художнице (ADMIN_ID) в Telegram — чтобы о падениях узнавать сразу, а не из логов.
 // Одинаковые ошибки не чаще раза в 10 минут, всего не больше 20 алертов в час: сбой в цикле не зальёт чат.
-const { escapeHtml } = require('./i18n');
+const { escapeHtml } = require('../i18n');
 
 const SAME_ERROR_COOLDOWN_MS = 10 * 60 * 1000;
 const HOURLY_LIMIT = 20;

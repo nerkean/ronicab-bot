@@ -3,7 +3,7 @@ const { Markup } = require('telegraf');
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const { escapeHtml } = require('../i18n');
-const { getSetting } = require('../settingsService');
+const { getSetting } = require('../services/settingsService');
 
 // Примеры работ: используются в /portfolio и как баннер /start по умолчанию.
 // Те же картинки показаны в форме заказа (public/index.html, блок portfolio-slider).

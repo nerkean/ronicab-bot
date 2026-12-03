@@ -48,13 +48,13 @@ function initData(user) {
     const mongoose = require(path.join(ROOT, 'node_modules/mongoose'));
     await mongoose.connect(mongo.getUri());
 
-    const Order = P('models/Order');
-    const Session = P('models/Session');
-    const BannedUser = P('models/BannedUser');
-    const bot = P('bot');
-    const queue = P('queueService');
-    const { makeT } = P('i18n');
-    const app = P('server')(bot);
+    const Order = P('src/models/Order');
+    const Session = P('src/models/Session');
+    const BannedUser = P('src/models/BannedUser');
+    const bot = P('src/bot');
+    const queue = P('src/services/queueService');
+    const { makeT } = P('src/i18n');
+    const app = P('src/server')(bot);
     const srv = app.listen(0);
     const base = `http://127.0.0.1:${srv.address().port}`;
 
@@ -236,7 +236,7 @@ function initData(user) {
 
     // ---------- 12. Бэкап ----------
     calls.length = 0;
-    P('backupService').startAutoBackups(bot);
+    P('src/services/backupService').startAutoBackups(bot);
     await new Promise(res => setTimeout(res, 500));
     const doc = calls.find(c => c.method === 'sendDocument');
     let backupJson = null;

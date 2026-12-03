@@ -43,11 +43,11 @@ axios.get = async (url) => {
     const mongo = await MongoMemoryServer.create();
     const mongoose = require(path.join(ROOT, 'node_modules/mongoose'));
     await mongoose.connect(mongo.getUri());
-    const Order = P('models/Order');
-    const Settings = P('models/Settings');
-    const bot = P('bot');
+    const Order = P('src/models/Order');
+    const Settings = P('src/models/Settings');
+    const bot = P('src/bot');
     bot.botInfo = { id: 999, is_bot: true, username: 'test_bot', first_name: 'T' };
-    const app = P('server')(bot);
+    const app = P('src/server')(bot);
     const srv = app.listen(0);
     const base = `http://127.0.0.1:${srv.address().port}`;
     const adminPost = (url, body = {}) => fetch(base + url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -100,7 +100,7 @@ axios.get = async (url) => {
     // Английский клиент, оплата звёздами
     const o2 = await mk({ userId: 402, status: 'awaiting_payment' });
     await text(402, '/start'); // создаёт пользователя
-    await P('models/User').updateOne({ userId: 402 }, { lang: 'en' });
+    await P('src/models/User').updateOne({ userId: 402 }, { lang: 'en' });
     calls.length = 0;
     await handle({ message: { message_id: uid, date: 0, chat: { id: 402, type: 'private' }, from: from(402, 'en'),
         successful_payment: { currency: 'XTR', total_amount: 350, invoice_payload: `payorder_${o2.id}`, telegram_payment_charge_id: 'CH', provider_payment_charge_id: '' } } });
@@ -127,7 +127,7 @@ axios.get = async (url) => {
     check('Клиент уведомлён о новом сроке', /изменён: <b>до /.test(textOf(lastTo(401))) && textOf(lastTo(401)).includes(newDue));
 
     // Напоминания художнице
-    const { remindDueDates } = P('deadlineService');
+    const { remindDueDates } = P('src/services/deadlineService');
     const soon = await mk({ userId: 404, status: 'accepted', dueDate: new Date(Date.now() + 10 * 3600e3) });
     const late = await mk({ userId: 405, status: 'accepted', dueDate: new Date(Date.now() - 3600e3) });
     await mk({ userId: 406, status: 'completed', dueDate: new Date(Date.now() - 3600e3) });
@@ -144,7 +144,7 @@ axios.get = async (url) => {
     check('Повторно (и параллельно) не напоминает', to(ADMIN).length === 0);
 
     // ---------- №12 Аналитика ----------
-    const { computeMetrics, buildOrdersCsv, csvCell } = P('analyticsService');
+    const { computeMetrics, buildOrdersCsv, csvCell } = P('src/services/analyticsService');
     const m = computeMetrics([
         { status: 'completed', priceUah: 300, rating: 5, tipAmount: 50 },
         { status: 'completed', priceUah: 500, rating: 4 },
@@ -179,8 +179,8 @@ axios.get = async (url) => {
     check('Экспорт не от админа — 403', res.status === 403);
 
     // ---------- №13 Автокурс ----------
-    const { updateUsdtRate } = P('ratesService');
-    const { getPriceConfig } = P('priceService');
+    const { updateUsdtRate } = P('src/services/ratesService');
+    const { getPriceConfig } = P('src/services/priceService');
     monoResponse = [{ currencyCodeA: 978, currencyCodeB: 980, rateSell: 48.1 }, { currencyCodeA: 840, currencyCodeB: 980, rateBuy: 41.2, rateSell: 41.7654 }];
     monoRequests = 0;
     check('Автокурс выключен — Монобанк не запрашивается', (await updateUsdtRate()) === null && monoRequests === 0);

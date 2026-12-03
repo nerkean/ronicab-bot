@@ -4,9 +4,9 @@ const mongoose = require('mongoose');
 const SessionModel = require('../models/Session');
 const Order = require('../models/Order');
 const { getUserT, getUserLang, escapeHtml } = require('../i18n');
-const { notifyWaitlistMovement } = require('../queueService');
-const { shortId, setActiveChat } = require('../chatService');
-const { endOfDayAfter, formatDueDate } = require('../deadlineService');
+const { notifyWaitlistMovement } = require('../services/queueService');
+const { shortId, setActiveChat } = require('../services/chatService');
+const { endOfDayAfter, formatDueDate } = require('../services/deadlineService');
 const { MAX_DONATE_STARS, isAdmin, revisionsNote } = require('./common');
 
 module.exports = function register(bot) {

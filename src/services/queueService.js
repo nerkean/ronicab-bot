@@ -1,7 +1,7 @@
 // Очередь заказов: слоты, лист ожидания, таймаут неоплаченных заказов.
 const { Markup } = require('telegraf');
-const Order = require('./models/Order');
-const { getUserT, escapeHtml } = require('./i18n');
+const Order = require('../models/Order');
+const { getUserT, escapeHtml } = require('../i18n');
 const { getSetting } = require('./settingsService');
 const { reportError } = require('./alertService');
 

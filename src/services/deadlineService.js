@@ -1,8 +1,8 @@
 // Сроки готовности заказов (ETA): ставятся при оплате, художнице приходят напоминания.
 const { Markup } = require('telegraf');
-const Order = require('./models/Order');
+const Order = require('../models/Order');
 const { getSetting } = require('./settingsService');
-const { escapeHtml } = require('./i18n');
+const { escapeHtml } = require('../i18n');
 const { reportError } = require('./alertService');
 
 const DAY_MS = 24 * 60 * 60 * 1000;

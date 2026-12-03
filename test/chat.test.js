@@ -34,10 +34,10 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
     const mongo = await MongoMemoryServer.create();
     const mongoose = require(path.join(ROOT, 'node_modules/mongoose'));
     await mongoose.connect(mongo.getUri());
-    const Order = P('models/Order');
-    const User = P('models/User');
-    const Settings = P('models/Settings');
-    const bot = P('bot');
+    const Order = P('src/models/Order');
+    const User = P('src/models/User');
+    const Settings = P('src/models/Settings');
+    const bot = P('src/bot');
     bot.botInfo = { id: 999, is_bot: true, username: 'test_bot', first_name: 'T' };
 
     let uid = 1;
@@ -142,7 +142,7 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
 
     // Закрытый заказ: художница отвечает свайпом на старое сообщение
     await text(202, 'ответ на вопрос');
-    const linkO2 = await P('models/ChatMessage').findOne({ orderId: o2.id }).sort({ createdAt: -1 });
+    const linkO2 = await P('src/models/ChatMessage').findOne({ orderId: o2.id }).sort({ createdAt: -1 });
     await Order.updateOne({ _id: o2._id }, { status: 'declined' });
     calls.length = 0;
     await text(ADMIN, 'ещё что-то', { reply_to_message: { message_id: linkO2.adminMessageId, date: 0, chat: { id: ADMIN, type: 'private' }, text: 'x' } });

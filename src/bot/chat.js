@@ -3,8 +3,8 @@ const { Markup } = require('telegraf');
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const { getUserT, escapeHtml } = require('../i18n');
-const { getSetting } = require('../settingsService');
-const { CHAT_STATUSES, shortId, messageKind, relayMessage, rememberAdminMessages, findOrderByAdminMessage, setActiveChat, getActiveChat, adminReplyKeyboard, adminHeader, sendAdminOrderMessage, markDelivered } = require('../chatService');
+const { getSetting } = require('../services/settingsService');
+const { CHAT_STATUSES, shortId, messageKind, relayMessage, rememberAdminMessages, findOrderByAdminMessage, setActiveChat, getActiveChat, adminReplyKeyboard, adminHeader, sendAdminOrderMessage, markDelivered } = require('../services/chatService');
 const { isAdmin, adminOnly, findOwnOrder } = require('./common');
 
 // Клиент → художница

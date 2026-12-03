@@ -1,8 +1,8 @@
-const Order = require('./models/Order');
-const BannedUser = require('./models/BannedUser');
-const Settings = require('./models/Settings');
-const PriceConfig = require('./models/PriceConfig');
-const User = require('./models/User');
+const Order = require('../models/Order');
+const BannedUser = require('../models/BannedUser');
+const Settings = require('../models/Settings');
+const PriceConfig = require('../models/PriceConfig');
+const User = require('../models/User');
 const { reportError } = require('./alertService');
 
 const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;   // как часто делать бэкап

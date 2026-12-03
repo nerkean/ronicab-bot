@@ -1,4 +1,4 @@
-const PriceConfig = require('./models/PriceConfig');
+const PriceConfig = require('../models/PriceConfig');
 
 // Значения, которые присылает форма (public/index.html, data-value) → ключи в PriceConfig.
 // Всё, чего нет в этих словарях, считается невалидным вводом.

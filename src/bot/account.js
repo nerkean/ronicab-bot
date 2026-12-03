@@ -5,7 +5,7 @@ const Order = require('../models/Order');
 const User = require('../models/User');
 const ChatMessage = require('../models/ChatMessage');
 const { escapeHtml } = require('../i18n');
-const { CHAT_STATUSES } = require('../chatService');
+const { CHAT_STATUSES } = require('../services/chatService');
 
 module.exports = function register(bot) {
     // ==========================================

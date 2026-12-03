@@ -44,11 +44,11 @@ const pics = [1, 2, 3, 4].map(i => { const p = path.join(tmp, `ref${i}.png`); fs
     const mongo = await MongoMemoryServer.create();
     const mongoose = require(path.join(ROOT, 'node_modules/mongoose'));
     await mongoose.connect(mongo.getUri());
-    const Order = P('models/Order');
-    const Settings = P('models/Settings');
-    const bot = P('bot');
+    const Order = P('src/models/Order');
+    const Settings = P('src/models/Settings');
+    const bot = P('src/bot');
     bot.botInfo = { id: 999, is_bot: true, username: 'test_bot', first_name: 'T' };
-    const app = P('server')(bot);
+    const app = P('src/server')(bot);
     const srv = app.listen(0);
     const base = `http://127.0.0.1:${srv.address().port}`;
 
@@ -57,7 +57,7 @@ const pics = [1, 2, 3, 4].map(i => { const p = path.join(tmp, `ref${i}.png`); fs
 
     // ---------- API ----------
     let res = await fetch(base + '/api/prices');
-    let prices = await res.json();
+    const prices = await res.json();
     check('/api/prices: очередь (свободно 2 из 3, 9 дней, до 3 картинок)',
         prices.queue && prices.queue.freeSlots === 2 && prices.queue.maxSlots === 3 && prices.queue.workDays === 9 && prices.queue.maxReferences === 3, JSON.stringify(prices.queue));
 

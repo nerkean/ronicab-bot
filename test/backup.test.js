@@ -10,8 +10,8 @@ const check = (n, c, x = '') => { c ? pass++ : fail++; console.log(`${c ? '✅' 
     const mongo = await MongoMemoryServer.create();
     const mongoose = require(path.join(ROOT, 'node_modules/mongoose'));
     await mongoose.connect(mongo.getUri());
-    const Settings = P('models/Settings');
-    const { backupIfDue, startAutoBackups } = P('backupService');
+    const Settings = P('src/models/Settings');
+    const { backupIfDue, startAutoBackups } = P('src/services/backupService');
 
     let sent = 0, failSend = false;
     const bot = { telegram: { sendDocument: async () => { if (failSend) throw new Error('Telegram down'); sent++; } } };
@@ -38,7 +38,7 @@ const check = (n, c, x = '') => { c ? pass++ : fail++; console.log(`${c ? '✅' 
     await Promise.all([backupIfDue(bot), backupIfDue(bot), backupIfDue(bot)]);
     check('Параллельные проверки не дают дублей', sent === 4, `sent=${sent}`);
 
-    const { getSettings } = P('settingsService');
+    const { getSettings } = P('src/services/settingsService');
     check('Служебный ключ не светится в настройках админки', !('last_backup_at' in await getSettings()));
 
     delete process.env.BACKUP_CHANNEL_ID;

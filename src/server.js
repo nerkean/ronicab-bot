@@ -3,6 +3,9 @@ const { Markup } = require('telegraf');
 const axios = require('axios');
 const FormData = require('form-data');
 const path = require('path');
+
+// Страницы Mini App (public/ лежит в корне проекта, рядом с src/)
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const crypto = require('crypto');
@@ -11,15 +14,15 @@ const mongoose = require('mongoose');
 
 const {
     calculateOrderPrice, isValidOrderOptions, getPublicPrices, getEditablePrices, normalizePriceUpdates, updatePriceConfig
-} = require('./priceService');
-const { getSettings, getSetting, normalizeSettings, updateSettings } = require('./settingsService');
-const { notifyWaitlistMovement, declineUnpaidOrdersOf, countActiveOrders, ACTIVE_STATUSES } = require('./queueService');
-const { shortId } = require('./chatService');
+} = require('./services/priceService');
+const { getSettings, getSetting, normalizeSettings, updateSettings } = require('./services/settingsService');
+const { notifyWaitlistMovement, declineUnpaidOrdersOf, countActiveOrders, ACTIVE_STATUSES } = require('./services/queueService');
+const { shortId } = require('./services/chatService');
 const { getUserT, escapeHtml, normalizeLang } = require('./i18n');
-const { isCommissionsOpen, subscribeToOpening, notifyOpenSubscribers } = require('./commissionsService');
-const { reportError } = require('./alertService');
-const { computeMetrics, buildOrdersCsv } = require('./analyticsService');
-const { updateUsdtRate } = require('./ratesService');
+const { isCommissionsOpen, subscribeToOpening, notifyOpenSubscribers } = require('./services/commissionsService');
+const { reportError } = require('./services/alertService');
+const { computeMetrics, buildOrdersCsv } = require('./services/analyticsService');
+const { updateUsdtRate } = require('./services/ratesService');
 const Order = require('./models/Order');
 const BannedUser = require('./models/BannedUser');
 
@@ -116,7 +119,7 @@ module.exports = function createServer(bot) {
         frameguard: false
     }));
     // CORS не подключаем: Mini App и API живут на одном домене, чужим сайтам доступ к API не нужен
-    app.use(express.static('public'));
+    app.use(express.static(PUBLIC_DIR));
     app.use(express.json({ limit: '10mb' }));
 
     const orderLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 3, message: 'Слишком много попыток.' });
@@ -131,10 +134,10 @@ module.exports = function createServer(bot) {
         res.status(dbOk ? 200 : 503).json({ status: dbOk ? 'ok' : 'db_unavailable', uptime: Math.round(process.uptime()) });
     });
 
-    app.get('/privacy-policy', (req, res) => res.sendFile(path.join(__dirname, 'public', 'privacy-policy.html')));
+    app.get('/privacy-policy', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'privacy-policy.html')));
     app.get('/api/locales/:lang', (req, res) => {
         const lang = normalizeLang(req.params.lang);
-        res.sendFile(path.join(__dirname, 'locales', `${lang}.json`));
+        res.sendFile(path.join(__dirname, '..', 'locales', `${lang}.json`));
     });
 
     // Прайс для формы заказа: форма показывает цену по тем же числам, по которым считает сервер

@@ -1,8 +1,8 @@
 // Команды художницы: /admin, /post_rules, /open, /close.
 const { Markup } = require('telegraf');
-const { getSettings, updateSettings } = require('../settingsService');
-const { getPublicPrices } = require('../priceService');
-const { isCommissionsOpen, notifyOpenSubscribers } = require('../commissionsService');
+const { getSettings, updateSettings } = require('../services/settingsService');
+const { getPublicPrices } = require('../services/priceService');
+const { isCommissionsOpen, notifyOpenSubscribers } = require('../services/commissionsService');
 const { isAdmin } = require('./common');
 
 module.exports = function register(bot) {
