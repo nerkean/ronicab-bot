@@ -1,7 +1,7 @@
 // Полный цикл: данные → buildBackupData → JSON-файл → restore-backup.js в другую базу → сравнение
 const path = require('path');
 const fs = require('fs');
-const { execFileSync } = require('child_process');
+const { execFile } = require('child_process');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
 const { ROOT } = require('./helpers');
@@ -10,10 +10,13 @@ const os = require('os');
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'roni-restore-'));
 let pass = 0, fail = 0;
 const check = (n, c, x = '') => { c ? pass++ : fail++; console.log(`${c ? '✅' : '❌'} ${n}${!c && x ? '\n     → ' + x : ''}`); };
-const run = (args) => {
-    try { return { code: 0, out: execFileSync('node', [path.join(ROOT, 'scripts/restore-backup.js'), ...args], { cwd: DIR, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) }; }
-    catch (e) { return { code: e.status, out: (e.stdout || '') + (e.stderr || '') }; }
-};
+// Скрипт запускаем асинхронно: execFileSync блокировал бы этот процесс, а он же читает логи mongod
+// из mongodb-memory-server — буфер вывода переполнялся, mongod замирал, и тест висел по таймауту.
+const run = (args) => new Promise((resolve) => {
+    const child = execFile('node', [path.join(ROOT, 'scripts/restore-backup.js'), ...args], { cwd: DIR, encoding: 'utf8' },
+        (err, stdout, stderr) => resolve({ code: err ? err.code : 0, out: (stdout || '') + (stderr || '') }));
+    child.stdin.end();
+});
 
 (async () => {
     const mongo = await MongoMemoryServer.create();
@@ -39,10 +42,10 @@ const run = (args) => {
 
     fs.writeFileSync(path.join(DIR, '.env.target'), `MONGO_URI=${mongo.getUri('restored')}\n`);
 
-    let r = run([file, '--dry-run']);
+    let r = await run([file, '--dry-run']);
     check('--dry-run: файл проходит проверку, база не нужна', r.code === 0 && /Заказы: 2/.test(r.out) && /Пользователи \(языки\): 1/.test(r.out), r.out);
 
-    r = run([file, '--env', '.env.target']);
+    r = await run([file, '--env', '.env.target']);
     check('Восстановление в пустую базу', r.code === 0 && /количество документов совпадает/.test(r.out), r.out);
 
     await mongoose.connect(mongo.getUri('restored'));
@@ -55,25 +58,25 @@ const run = (args) => {
     check('Прайс восстановлен', (await getPriceConfig()).formats.avatar === 123);
     await mongoose.disconnect();
 
-    r = run([file, '--env', '.env.target']);
+    r = await run([file, '--env', '.env.target']);
     check('Повторно в непустую базу без --wipe — отказ, данные не тронуты', r.code === 1 && /База не пустая/.test(r.out), r.out);
 
-    r = run([file, '--env', '.env.target', '--wipe']);
+    r = await run([file, '--env', '.env.target', '--wipe']);
     check('--wipe без терминала и без --yes — отказ', r.code === 1 && /нужен флаг --yes/.test(r.out), r.out);
 
-    r = run([file, '--env', '.env.target', '--wipe', '--yes']);
+    r = await run([file, '--env', '.env.target', '--wipe', '--yes']);
     check('--wipe --yes заменяет данные и сверяет количество', r.code === 0 && /совпадает/.test(r.out), r.out);
 
     // Старый формат бэкапа (только orders и bans)
     const old = path.join(DIR, 'old-backup.json');
     fs.writeFileSync(old, JSON.stringify({ orders: [{ _id: '65a000000000000000000009', userId: 9, status: 'completed' }], bans: [] }));
     fs.writeFileSync(path.join(DIR, '.env.target2'), `MONGO_URI=${mongo.getUri('restored_old')}\n`);
-    r = run([old, '--env', '.env.target2']);
+    r = await run([old, '--env', '.env.target2']);
     check('Старый формат бэкапа (без users/settings) тоже восстанавливается', r.code === 0, r.out);
 
     const broken = path.join(DIR, 'broken-backup.json');
     fs.writeFileSync(broken, JSON.stringify({ orders: [{ userId: 'не число' }], bans: [] }));
-    r = run([broken, '--dry-run']);
+    r = await run([broken, '--dry-run']);
     check('Битые данные ловятся проверкой схемы', r.code === 1 && /не проходят проверку схемы/.test(r.out), r.out);
 
     await mongo.stop();
