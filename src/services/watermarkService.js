@@ -1,8 +1,21 @@
 // Водяной знак на скетче: полупрозрачный ник художницы по диагонали, плиткой по всей картинке —
 // чтобы скетч не использовали как готовую работу без оплаты. Шрифт встроен в jimp (только латиница),
 // поэтому от шрифтов на сервере ничего не зависит.
-const { Jimp, loadFont, measureText, measureTextHeight } = require('jimp');
+const { createJimp } = require('@jimp/core');
+const { defaultFormats, defaultPlugins, loadFont, measureText, measureTextHeight } = require('jimp');
 const { SANS_32_BLACK, SANS_64_BLACK } = require('jimp/fonts');
+
+// Стандартный jimp не читает WebP, а скетч из админки часто приходит в WebP (форма принимает JPEG, PNG, WebP).
+// Подключаем WebP-декодер (WASM). Пакет только в формате ES-модуля, поэтому import(), а не require; один раз
+let jimpPromise = null;
+function getJimp() {
+    if (!jimpPromise) {
+        jimpPromise = import('@jimp/wasm-webp')
+            .then(({ default: webp }) => createJimp({ formats: [...defaultFormats, webp], plugins: defaultPlugins }))
+            .catch((e) => { jimpPromise = null; throw e; });
+    }
+    return jimpPromise;
+}
 
 const OPACITY = 0.22;
 const ANGLE = 30;
@@ -15,6 +28,7 @@ function watermarkText(raw) {
 async function addWatermark(buffer, rawText) {
     const text = watermarkText(rawText);
     if (!text) return buffer;
+    const Jimp = await getJimp();
     const img = await Jimp.read(buffer);
     const font = await loadFont(Math.max(img.width, img.height) >= 1200 ? SANS_64_BLACK : SANS_32_BLACK);
 

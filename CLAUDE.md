@@ -4,7 +4,7 @@
 Язык кода и комментариев — русский. Интерфейс на трёх языках: ru, uk, en.
 
 ## Стек и запуск
-- Node.js 24 (CommonJS), **Telegraf 4.16**, **Express 5**, **Mongoose 9** (MongoDB), multer, axios, form-data, helmet, express-rate-limit, jimp (водяной знак, чистый JS).
+- Node.js 24 (CommonJS), **Telegraf 4.16**, **Express 5**, **Mongoose 9** (MongoDB), multer, axios, form-data, helmet, express-rate-limit, jimp + @jimp/wasm-webp (водяной знак, чистый JS/WASM).
 - `npm start` / `npm run prod` (pm2, имя `roni-bot`, **только один инстанс**: блокировка очереди живёт в памяти процесса) — боевой режим, `.env`.
 - `npm run dev` — **dev-режим** (`nodemon index.js --dev`):
   - читает только `.env.dev` (шаблон — `.env.dev.example`); без него не стартует;
@@ -31,7 +31,7 @@
 | `src/services/commissionsService.js` | Режим «коммишки закрыты»: `isCommissionsOpen`, подписка `User.notifyOnOpen`, `notifyOpenSubscribers` (атомарно снимает подписку — без дублей) |
 | `src/services/deadlineService.js` | Сроки готовности: `dueDateFromNow` (`work_days`, конец дня), `formatDueDate` на языке клиента, раз в час напоминания художнице «скоро срок» (за сутки) и «срок прошёл» — по одному разу (`dueReminderSentAt`, `overdueNotifiedAt`). `sendProgressUpdates` — клиенту «🖌 Работа идёт, срок …» раз в `progress_ping_days` дней (`progressPingAt`; первый проход только ставит метку; не пишет в отпуске, после срока и пока скетч ждёт ответа) |
 | `src/services/vacationService.js` | Отпуск (`vacation_until` по Киеву, включительно; `vacation_note`): `getVacation` (→ `/api/prices.vacation`, плашка в форме), автоответ клиенту в переписке не чаще раза в 12 ч (`User.vacationRepliedAt`, атомарно). Сообщения клиента всё равно доходят до художницы |
-| `src/services/watermarkService.js` | `addWatermark(buffer, text)` — ник плиткой по диагонали (jimp, встроенный шрифт: только ASCII). `sendSketch` ставит знак из `sketch_watermark` (file_id скачивает из Telegram); сбой — скетч уходит без знака + `reportError`. Готовый арт без знака |
+| `src/services/watermarkService.js` | `addWatermark(buffer, text)` — ник плиткой по диагонали (jimp, встроенный шрифт: только ASCII). Читает JPEG, PNG и WebP: свой экземпляр `createJimp` (`@jimp/core`) + `@jimp/wasm-webp` (пакет только ESM — подключается через `import()`); версии `jimp`, `@jimp/core`, `@jimp/wasm-webp` держать одинаковыми. `sendSketch` ставит знак из `sketch_watermark` (file_id скачивает из Telegram); сбой — скетч уходит без знака + `reportError`. Готовый арт без знака |
 | `src/services/ratesService.js` | Автокурс USDT: при `auto_usdt_rate` раз в 6 ч курс продажи USD из `api.monobank.ua/bank/currency` → `PriceConfig.rates.uahToUsdt`. Курс вне 10–500 не применяется. Курс звёзд — только вручную |
 | `src/services/analyticsService.js` | `computeMetrics` (средний чек, конверсия, доля просрочек/отмен/отказов, чаевые, средняя оценка) и `buildOrdersCsv` («;», BOM, защита от формул в Excel) |
 | `src/services/digestService.js` | Утренняя сводка художнице: раз в день после `digest_hour` по Киеву (`Europe/Kyiv`) — новые заявки, чеки на проверку, просрочки, «скоро срок» (2 дня), правки скетча, итоги + «Открыть админку». Дата отправки — `Settings.last_digest_date` (атомарно, без дублей после перезапуска; не дошла — откат и повтор через 10 мин). Если дел нет и в работе пусто — не шлёт |

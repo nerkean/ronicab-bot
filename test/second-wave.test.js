@@ -172,6 +172,16 @@ const textOf = (c) => c ? (c.payload.text || c.payload.caption || '') : '';
     for (let i = 0; i < markedImg.bitmap.data.length; i += 4) if (markedImg.bitmap.data[i] < 235) darker++;
     check('На белой картинке появился полупрозрачный знак', darker > 500 && markedImg.width === 800, `darker=${darker}`);
     check('Пустой текст — картинка без изменений', (await addWatermark(white, '')) === white);
+    // Скетч в WebP (из админки с телефона): стандартный jimp его не читал — «Mime type image/webp does not support decoding»
+    const { createJimp } = require(require.resolve('@jimp/core', { paths: [ROOT] }));
+    const jimpPkg = require(require.resolve('jimp', { paths: [ROOT] }));
+    const webpCodec = (await import('@jimp/wasm-webp')).default; // пакет только ESM — через import()
+    const JimpWebp = createJimp({ formats: [...jimpPkg.defaultFormats, webpCodec], plugins: jimpPkg.defaultPlugins });
+    const whiteWebp = await new JimpWebp({ width: 800, height: 600, color: 0xffffffff }).getBuffer('image/webp');
+    const markedWebp = await Jimp.read(await addWatermark(whiteWebp, '@ronicab'));
+    let darkerWebp = 0;
+    for (let i = 0; i < markedWebp.bitmap.data.length; i += 4) if (markedWebp.bitmap.data[i] < 235) darkerWebp++;
+    check('WebP-скетч тоже получает знак (на выходе JPEG того же размера)', darkerWebp > 500 && markedWebp.width === 800, `darker=${darkerWebp}`);
 
     const inWork = await mk({ userId: 901, status: 'accepted', dueDate: new Date(Date.now() + 5 * DAY) });
     await setSetting('sketch_watermark', '@ronicab');

@@ -17,13 +17,15 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@jimp/core": "^2.3.0",
+    "@jimp/wasm-webp": "^2.3.0",
     "axios": "^1.18.1",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "express-rate-limit": "^8.5.2",
     "form-data": "^4.0.6",
     "helmet": "^8.2.0",
-    "jimp": "^2.2.2",
+    "jimp": "^2.3.0",
     "mongoose": "^9.7.1",
     "multer": "^2.2.0",
     "telegraf": "^4.16.3"
