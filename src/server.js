@@ -351,8 +351,8 @@ module.exports = function createServer(bot) {
             if (!order) return res.status(404).json({ error: 'Заказ не найден' });
 
             const invoiceLink = await bot.telegram.createInvoiceLink({
-                title: 'Чаевые художнику 🎨',
-                description: 'Благодарность за работу',
+                title: 'Чаевые 🎨',
+                description: 'Спасибо за поддержку 💜',
                 payload: `tip_${order.id}`,
                 provider_token: '',
                 currency: 'XTR',
@@ -424,7 +424,7 @@ module.exports = function createServer(bot) {
             const inactiveStars = '🌑'.repeat(5 - rating);
             const reviewContent = text ? `<i>«${escapeHtml(text)}»</i>` : '<i>Без текста</i>';
             const tipSection = (updated.tipAmount && updated.tipAmount > 0)
-                ? `\n💖 <b>Чаевые художнику:</b> + ${updated.tipAmount} ⭐️ Stars\n`
+                ? `\n💖 <b>Чаевые:</b> + ${updated.tipAmount} ⭐️ Stars\n`
                 : '';
 
             // Если галочка нажата, прячем реальный юзернейм

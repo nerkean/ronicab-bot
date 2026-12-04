@@ -104,7 +104,7 @@ const pics = [1, 2, 3, 4].map(i => { const p = path.join(tmp, `ref${i}.png`); fs
             text: document.getElementById('error-screen').innerText,
             main: Telegram.WebApp.MainButton.isVisible
         }));
-        check('Прайс не загрузился → экран ошибки, кнопка отправки скрыта', st.error === 'flex' && /Не удалось загрузить/.test(st.text) && !st.main, JSON.stringify(st));
+        check('Прайс не загрузился → экран ошибки, кнопка отправки скрыта', st.error === 'flex' && /не загрузилась/.test(st.text) && !st.main, JSON.stringify(st));
         failPrices = false;
         await page.click('#retry-btn');
         await sleep(1200);

@@ -74,7 +74,7 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
     check('Ждёт оплату: «Оплатите заказ» и кнопка «Оплатить» первой',
         /Оплатите заказ/.test(textOf(card(unpaid))) && card(unpaid).payload.reply_markup.inline_keyboard[0][0].callback_data === `pay_${unpaid.id}`);
     check('Чек прислан: «художница проверяет оплату», без кнопки «Оплатить»',
-        /проверяет оплату/.test(textOf(card(paidCheck))) && !kbOf(card(paidCheck)).includes('pay_'));
+        /проверяю оплату/.test(textOf(card(paidCheck))) && !kbOf(card(paidCheck)).includes('pay_'));
     check('Скетч отправлен: «Скетч ждёт вашего ответа»', /Скетч ждёт вашего ответа/.test(textOf(card(sketch))));
     check('Завершён без отзыва: просьба оценить + кнопка отзыва; длинное ТЗ обрезано',
         /Оцените работу/.test(textOf(card(done))) && kbOf(card(done)).includes(`review.html?orderId=${done.id}&lang=ru`) && textOf(card(done)).length < 700, textOf(card(done)).length);
@@ -89,7 +89,7 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
     await setSetting('max_slots', 5);
     await text(908, '/queue', 'en');
     q = lastTo(908);
-    check('/queue на английском при свободных местах', /Free slots: <b>.+ of 5<\/b>/.test(textOf(q)) && /You can place an order/.test(textOf(q)), textOf(q));
+    check('/queue на английском при свободных местах', /Free slots: <b>.+ of 5<\/b>/.test(textOf(q)) && /You can order now/.test(textOf(q)), textOf(q));
     await setSetting('commissions_open', false);
     await text(904, '🚦 Очередь');
     check('Приём закрыт → «Приём заказов сейчас закрыт»', /закрыт/.test(textOf(lastTo(904))));
@@ -159,7 +159,7 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
         /Срок прошёл: #\w{6} @late/.test(digest) && /Скоро срок: #\w{6} @soon/.test(digest) && /Ждут правок скетча: #\w{6} @soon/.test(digest) &&
         /В работе: 2 · 🟣 ждут оплату: 1 · 🟠 в листе ожидания: 1/.test(digest), digest);
     check('Сводка с кнопкой «Открыть админку»', kbOf(lastTo(ADMIN)).includes('admin.html'));
-    check('Второй раз в тот же день — не приходит (и после перезапуска)', !(await sendDailyDigest(bot, at(15))) && to(ADMIN).length === 1 &&
+    check('Второй раз в тот же день — не приходит (и после перезапуска)', !(await sendDailyDigest(bot, new Date(morning.getTime() + 5 * 3600e3))) && to(ADMIN).length === 1 &&
         (await Settings.findOne({ key: 'last_digest_date' })).value === day);
 
     await Settings.deleteOne({ key: 'last_digest_date' });

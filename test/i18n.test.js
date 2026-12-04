@@ -57,7 +57,7 @@ const tgHash = (user) => '#tgWebAppData=' + encodeURIComponent(initData(user)) +
     await msg(ua, '📦 Мої замовлення');
     const card = sentTo(501).at(-1)?.payload.text || '';
     check('«Мої замовлення»: подписи, валюта и статус на украинском, ТЗ экранировано',
-        /Ціна:<\/b> 250 грн/.test(card) && /Не оплачено вчасно/.test(card) && card.includes('&lt;b&gt;x') && !/Price|Цена/.test(card), card);
+        /Ціна:<\/b> 250 грн/.test(card) && /Не сплачено вчасно/.test(card) && card.includes('&lt;b&gt;x') && !/Price|Цена/.test(card), card);
 
     calls.length = 0;
     await msg(ua, '🌍 Мова');
@@ -92,8 +92,8 @@ const tgHash = (user) => '#tgWebAppData=' + encodeURIComponent(initData(user)) +
     const srv = app.listen(0);
     const base = `http://127.0.0.1:${srv.address().port}`;
     const r = await fetch(base + '/api/locales/uk');
-    check('/api/locales/uk отдаёт украинский', (await r.json()).web_title === 'Оформлення замовлення');
-    check('/api/locales/../.env не выходит за пределы', (await (await fetch(base + '/api/locales/..%2F.env')).json()).web_title === 'Оформление заказа');
+    check('/api/locales/uk отдаёт украинский', (await r.json()).web_title === 'Замовлення');
+    check('/api/locales/../.env не выходит за пределы', (await (await fetch(base + '/api/locales/..%2F.env')).json()).web_title === 'Заказ');
 
     const browser = await launchBrowser();
     if (browser) {
@@ -110,14 +110,14 @@ const tgHash = (user) => '#tgWebAppData=' + encodeURIComponent(initData(user)) +
     let { page, problems } = await open(base + '/index.html' + tgHash({ id: 501, language_code: 'uk' }));
     let st = await page.evaluate(() => ({ title: document.querySelector('[data-i18n="web_title"]').innerText, label: document.getElementById('current-lang').innerText, htmlLang: document.documentElement.lang, urgent: document.querySelector('[data-i18n="web_urgent_desc"]').innerText }));
     check('Форма заказа: uk → украинский, метка UA, <html lang=uk>, проценты подставлены',
-        st.title === 'Оформлення замовлення' && st.label === 'UA' && st.htmlLang === 'uk' && /\+50%/.test(st.urgent), JSON.stringify(st));
+        st.title === 'Замовлення' && st.label === 'UA' && st.htmlLang === 'uk' && /\+50%/.test(st.urgent), JSON.stringify(st));
     const seq = [];
     for (let i = 0; i < 3; i++) {
         await page.evaluate(() => toggleLang());
         await new Promise(r => setTimeout(r, 700));
         seq.push(await page.evaluate(() => document.getElementById('current-lang').innerText + ':' + document.querySelector('[data-i18n="web_title"]').innerText));
     }
-    check('Переключатель идёт по кругу UA → EN → RU → UA', seq[0].startsWith('EN:') && seq[1] === 'RU:Оформление заказа' && seq[2] === 'UA:Оформлення замовлення', seq.join(' | '));
+    check('Переключатель идёт по кругу UA → EN → RU → UA', seq[0].startsWith('EN:') && seq[1] === 'RU:Заказ' && seq[2] === 'UA:Замовлення', seq.join(' | '));
     check('Форма заказа без ошибок', problems.length === 0, problems.join('\n'));
     await page.close();
 
@@ -137,7 +137,7 @@ const tgHash = (user) => '#tgWebAppData=' + encodeURIComponent(initData(user)) +
     st = await page.evaluate(() => document.querySelector('[data-i18n="privacy_title"]').innerText);
     await page.evaluate(() => toggleLang()); await new Promise(r => setTimeout(r, 700));
     const st2 = await page.evaluate(() => document.getElementById('current-lang').innerText);
-    check('Политика: украинский, переключение UA → EN', st === 'Політика конфіденційності.' && st2 === 'EN', st + ' ' + st2);
+    check('Политика: украинский, переключение UA → EN', st === 'Політика конфіденційності' && st2 === 'EN', st + ' ' + st2);
     check('Политика без ошибок', problems.length === 0, problems.join('\n'));
     await page.close();
 

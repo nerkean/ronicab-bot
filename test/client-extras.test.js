@@ -100,8 +100,8 @@ const buttons = (c) => (c?.payload.reply_markup?.inline_keyboard || []).flat();
         qr.length === 4 && qr[0].callback_data === `qr_0_${current.id}` && /Спасибо за заказ/.test(qr[0].text) && kbOf(hint).includes('chat_close'), kbOf(hint));
 
     await cb(ADMIN, `qr_2_${current.id}`);
-    check('Шаблон ушёл клиенту с заголовком «Художница · заказ #…»',
-        /Художница/.test(textOf(lastTo(801))) && textOf(lastTo(801)).endsWith('Оплату получила, спасибо!') && /Отправлено: «Оплату получила/.test(textOf(lastTo(ADMIN))), textOf(lastTo(801)));
+    check('Шаблон ушёл клиенту с заголовком «Ответ по заказу #…»',
+        /Ответ по заказу/.test(textOf(lastTo(801))) && textOf(lastTo(801)).endsWith('Оплату получила, спасибо!') && /Отправлено: «Оплату получила/.test(textOf(lastTo(ADMIN))), textOf(lastTo(801)));
     check('Ответ клиента вернётся по этому заказу', (await User.findOne({ userId: 801 })).chatOrderId === current.id);
 
     const before = to(801).length;

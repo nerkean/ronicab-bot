@@ -39,6 +39,8 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
     const Settings = P('src/models/Settings');
     const bot = P('src/bot');
     bot.botInfo = { id: 999, is_bot: true, username: 'test_bot', first_name: 'T' };
+    // Водяной знак проверяется в second-wave.test.js; здесь без него, чтобы скетч по file_id не качался из Telegram
+    await Settings.create({ key: 'sketch_watermark', value: '' });
 
     let uid = 1;
     const handle = (update) => { clockOffset += 4000; return bot.handleUpdate({ update_id: uid++, ...update }); };
@@ -58,7 +60,7 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
     const work = to(ADMIN, 'sendMessage').find(c => /Арт в работе/.test(c.payload.text));
     check('После оплаты художнице «Арт в работе» с кнопкой «Открыть в админке» на этот заказ',
         work && kbOf(work).includes(`admin.html?order=${o1.id}`) && kbOf(work).includes('web_app'), kbOf(work));
-    check('Клиенту сказано, что общение идёт в боте', /прямо в этом чате/.test(textOf(lastTo(201))));
+    check('Клиенту сказано, что общение идёт в боте', /пишите сюда/.test(textOf(lastTo(201))));
     check('У клиента открыт диалог по этому заказу', (await User.findOne({ userId: 201 })).chatOrderId === o1.id);
 
     // ---------- Клиент → художница ----------
@@ -74,8 +76,8 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
     calls.length = 0;
     await text(ADMIN, 'Конечно, сделаю <i>синие</i>', { reply_to_message: { message_id: nextMessageId, date: 0, chat: { id: ADMIN, type: 'private' }, text: 'x' } });
     const toClient = lastTo(201, 'sendMessage');
-    check('Ответ свайпом дошёл клиенту от имени «Художница», текст экранирован',
-        /Художница<\/b> · заказ #/.test(textOf(toClient)) && textOf(toClient).includes('&lt;i&gt;синие&lt;/i&gt;'), textOf(toClient));
+    check('Ответ свайпом дошёл клиенту с заголовком «Ответ по заказу», текст экранирован',
+        /Ответ по заказу #/.test(textOf(toClient)) && textOf(toClient).includes('&lt;i&gt;синие&lt;/i&gt;'), textOf(toClient));
     check('Аккаунт художницы не раскрывается (нет forwardMessage)', !calls.some(c => c.method === 'forwardMessage'));
 
     // ---------- Фото и длинный текст ----------
@@ -115,12 +117,12 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
 
     calls.length = 0;
     await text(204, 'привет');
-    check('Без активных заказов — подсказка, художнице ничего не уходит', /нет активных заказов/.test(textOf(lastTo(204))) && !to(ADMIN).length);
+    check('Без активных заказов — подсказка, художнице ничего не уходит', /когда у вас есть активный заказ/.test(textOf(lastTo(204))) && !to(ADMIN).length);
 
     await mk({ userId: 204, status: 'completed' });
     calls.length = 0;
     await text(204, 'ещё вопрос');
-    check('Завершённый заказ — переписка закрыта', /нет активных заказов/.test(textOf(lastTo(204))) && !to(ADMIN).length);
+    check('Завершённый заказ — переписка закрыта', /когда у вас есть активный заказ/.test(textOf(lastTo(204))) && !to(ADMIN).length);
 
     // ---------- Безопасность ----------
     calls.length = 0;
@@ -173,7 +175,7 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
     let ord = await Order.findById(o1.id);
     check('«Нужны правки»: статус revision_requested, счётчик 1', ord.sketchStatus === 'revision_requested' && ord.sketchRevisions === 1);
     check('Художнице: «Правка 1 из 3 бесплатных»', /Правка 1 из 3 бесплатных/.test(textOf(lastTo(ADMIN))));
-    check('Клиента просят описать правки', /Опишите, что поправить/.test(textOf(lastTo(201))));
+    check('Клиента просят описать правки', /Напишите, что поправить/.test(textOf(lastTo(201))));
     await cb(201, `sketch_fix_${o1.id}`);
     check('Повторное нажатие не списывает ещё одну правку', (await Order.findById(o1.id)).sketchRevisions === 1);
     await cb(201, `sketch_ok_${o1.id}`);
@@ -192,7 +194,7 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
     ord = await Order.findById(o1.id);
     check('После четырёх запросов счётчик 4', ord.sketchRevisions === 4, ord.sketchRevisions);
     check('4-я правка: художнице предупреждение о доплате', /Бесплатные правки исчерпаны: это 4-я/.test(textOf(to(ADMIN).filter(c => /Клиент просит правки/.test(textOf(c))).at(-1))));
-    check('4-я правка: клиенту сказано, что бесплатные закончились', /Бесплатные правки уже использованы/.test(textOf(lastTo(201))));
+    check('4-я правка: клиенту сказано, что бесплатные закончились', /Бесплатные правки закончились/.test(textOf(lastTo(201))));
 
     calls.length = 0;
     await cb(ADMIN, `sketch_upload_${o1.id}`);
@@ -218,7 +220,7 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
     await Settings.create({ key: 'free_revisions', value: 1 });
     calls.length = 0;
     await text(210, '/help');
-    check('FAQ показывает число бесплатных правок из настроек', /до 1 правок бесплатно/.test(textOf(lastTo(210))), textOf(lastTo(210)));
+    check('FAQ показывает число бесплатных правок из настроек', /Бесплатных правок: 1\./.test(textOf(lastTo(210))), textOf(lastTo(210)));
 
     // После «Арт готов» переписка по заказу закрывается
     await cb(ADMIN, `finish_${o1.id}`);

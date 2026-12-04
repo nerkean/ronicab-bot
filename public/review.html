@@ -157,8 +157,8 @@
     </div>
 
     <div class="card fade-in-up delay-1">
-        <h1 data-i18n="review_title">Арт готов!</h1>
-        <p class="subtitle" id="review-subtitle" data-i18n="review_subtitle">Вам понравился результат?<br>Оцените мою работу.</p>
+        <h1 data-i18n="review_title">Арт готов</h1>
+        <p class="subtitle" id="review-subtitle" data-i18n="review_subtitle">Вам понравилось?<br>Оцените мою работу</p>
 
         <div class="stars" role="radiogroup" aria-labelledby="review-subtitle">
             <button type="button" class="star" data-value="5" role="radio" aria-checked="false" aria-label="5"><i class="fa-solid fa-star" aria-hidden="true"></i></button>
@@ -169,14 +169,14 @@
         </div>
         <div class="rating-label" id="rating-label" aria-live="polite"></div>
 
-        <textarea id="review-text" maxlength="1000" aria-label="Отзыв" data-i18n-aria="review_text_aria" data-i18n-ph="review_ph" placeholder="Расскажите о ваших впечатлениях... (необязательно)"></textarea>
+        <textarea id="review-text" maxlength="1000" aria-label="Текст отзыва" data-i18n-aria="review_text_aria" data-i18n-ph="review_ph" placeholder="Пара слов о впечатлениях (необязательно)"></textarea>
         <div class="text-counter" id="text-counter" aria-live="polite">0 / 1000</div>
 
         <div class="anonymous-card" id="anon-wrapper">
             <span class="anonymous-icon" aria-hidden="true"><i class="fa-solid fa-user-secret"></i></span>
             <span class="anonymous-text">
                 <label for="is-anonymous" class="anonymous-title" data-i18n="review_anon_title">Анонимный отзыв</label>
-                <span class="anonymous-desc" id="anon-desc" data-i18n="review_anon_desc">Скрыть имя в публичном канале</span>
+                <span class="anonymous-desc" id="anon-desc" data-i18n="review_anon_desc">Не показывать имя в канале</span>
             </span>
             <label class="switch">
                 <input type="checkbox" id="is-anonymous" aria-describedby="anon-desc">
@@ -185,7 +185,7 @@
         </div>
 
         <div class="tips-section">
-            <h3 id="tips-title" data-i18n="review_tip_title">Чаевые художнице</h3>
+            <h3 id="tips-title" data-i18n="review_tip_title">Чаевые</h3>
             <div class="tips-grid" role="radiogroup" aria-labelledby="tips-title">
                 <div class="tip-card" data-amount="50" role="radio" aria-checked="false" tabindex="0"><span class="amount">50</span><span class="unit">⭐️ Stars</span></div>
                 <div class="tip-card" data-amount="100" role="radio" aria-checked="false" tabindex="0"><span class="amount">100</span><span class="unit">⭐️ Stars</span></div>
@@ -193,13 +193,13 @@
             </div>
             <div class="custom-tip">
                 <span class="icon" aria-hidden="true"><i class="fa-solid fa-star"></i></span>
-                <input type="number" id="custom-tip-input" min="1" max="10000" inputmode="numeric" data-i18n-aria="review_custom_tip" aria-label="Другая сумма" data-i18n-ph="review_custom_tip" placeholder="Другая сумма...">
+                <input type="number" id="custom-tip-input" min="1" max="10000" inputmode="numeric" data-i18n-aria="review_custom_tip" aria-label="Другая сумма..." data-i18n-ph="review_custom_tip" placeholder="Другая сумма...">
             </div>
         </div>
 
         <!-- Так отзыв появится в канале (обновляется по мере ввода) -->
         <div class="preview" id="preview" aria-live="polite">
-            <div class="preview-title" data-i18n="review_preview_title">Так отзыв появится в канале</div>
+            <div class="preview-title" data-i18n="review_preview_title">Так отзыв будет выглядеть в канале</div>
             <div class="bubble" id="preview-bubble"></div>
         </div>
     </div>
@@ -210,7 +210,7 @@
     <div class="screen" id="thanks-screen" role="status">
         <div class="screen-icon"><i class="fa-solid fa-heart" aria-hidden="true"></i></div>
         <h2 data-i18n="review_thanks_title">Спасибо за отзыв!</h2>
-        <p id="thanks-text" data-i18n="review_thanks_text">Художнице очень приятно 💛</p>
+        <p id="thanks-text" data-i18n="review_thanks_text">Мне очень приятно 💛</p>
         <button type="button" class="screen-btn" onclick="tg.close()" data-i18n="web_close">Закрыть</button>
     </div>
 
@@ -218,7 +218,7 @@
     <div class="screen" id="done-screen" role="status">
         <div class="screen-icon"><i class="fa-solid fa-check" aria-hidden="true"></i></div>
         <h2 data-i18n="review_already_title">Отзыв уже оставлен</h2>
-        <p data-i18n="review_already_text">Спасибо! Ещё раз оценить этот заказ нельзя.</p>
+        <p data-i18n="review_already_text">Спасибо! Второй раз оценить этот заказ нельзя.</p>
         <button type="button" class="screen-btn" onclick="tg.close()" data-i18n="web_close">Закрыть</button>
     </div>
 
@@ -389,7 +389,7 @@
                 `👤 <b>Заказчик:</b> ${anonymous ? '🤫 <i>Анонимный клиент</i>' : escapeHtml(name)}\n` +
                 `✨ <b>Оценка:</b> ${'⭐️'.repeat(currentRating)}${'🌑'.repeat(5 - currentRating)} (${currentRating}/5)\n\n` +
                 `💬 <b>Комментарий:</b>\n${text ? `<i>«${escapeHtml(text)}»</i>` : '<i>Без текста</i>'}` +
-                (selectedTip > 0 ? `\n\n💖 <b>Чаевые художнику:</b> + ${selectedTip} ⭐️ Stars` : '');
+                (selectedTip > 0 ? `\n\n💖 <b>Чаевые:</b> + ${selectedTip} ⭐️ Stars` : '');
         }
 
         function setRating(value, { haptic = true } = {}) {
@@ -480,7 +480,7 @@
 
             try {
                 if (selectedTip > 0) {
-                    tg.MainButton.setText(t('review_waiting', 'Ожидание оплаты...'));
+                    tg.MainButton.setText(t('review_waiting', 'Жду оплату...'));
                     const invRes = await fetch('/api/tip-invoice', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -488,7 +488,7 @@
                     });
                     const invData = await invRes.json().catch(() => ({}));
                     // Раньше при ошибке счёта отзыв молча уходил без чаевых — теперь говорим об этом
-                    if (!invRes.ok || !invData.invoiceLink) throw new Error(invData.error || t('review_tip_error', 'Не удалось создать счёт на чаевые'));
+                    if (!invRes.ok || !invData.invoiceLink) throw new Error(invData.error || t('review_tip_error', 'Не получилось создать счёт на чаевые. Попробуйте ещё раз'));
 
                     tg.openInvoice(invData.invoiceLink, async (status) => {
                         if (status === 'paid') {
@@ -510,7 +510,7 @@
 
         function onError(err) {
             tg.HapticFeedback.notificationOccurred('error');
-            tg.showAlert(err.message || t('review_error', 'Произошла ошибка при отправке.'));
+            tg.showAlert(err.message || t('review_error', 'Не получилось отправить. Попробуйте ещё раз.'));
             stopSending();
         }
 
@@ -520,11 +520,11 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ orderId, rating: currentRating, text, isAnonymous, initData: tg.initData })
             });
-            if (!res.ok) throw new Error((await res.text()) || t('review_error', 'Произошла ошибка при отправке.'));
+            if (!res.ok) throw new Error((await res.text()) || t('review_error', 'Не получилось отправить. Попробуйте ещё раз.'));
             tg.HapticFeedback.notificationOccurred('success');
             sending = false;
             tg.MainButton.hideProgress();
-            if (withTip) document.getElementById('thanks-text').innerHTML = t('review_thanks_tip', 'И спасибо за чаевые — художнице очень приятно 💛');
+            if (withTip) document.getElementById('thanks-text').innerHTML = t('review_thanks_tip', 'И спасибо за чаевые, мне очень приятно 💛');
             showScreen('thanks-screen');
         }
 

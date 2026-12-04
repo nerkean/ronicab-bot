@@ -127,7 +127,7 @@ function runIndex(env) {
     const fd = new FormData();
     for (const [k, v] of Object.entries({ format: 'Avatar', color: 'Sketch', characters: '1', background: 'None', description: '', isUrgent: 'false', initData: initData(from(306)) })) fd.append(k, v);
     res = await fetch(base + '/api/order', { method: 'POST', body: fd });
-    check('Заказ при закрытом приёме — 403 с понятным текстом', res.status === 403 && /не принимает новые заказы/.test(await res.text()));
+    check('Заказ при закрытом приёме — 403 с понятным текстом', res.status === 403 && /не беру новые заказы/.test(await res.text()));
     check('Заказ не создан', !(await Order.exists({ userId: 306 })));
 
     const notify = (body) => fetch(base + '/api/notify-open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -177,7 +177,7 @@ function runIndex(env) {
         !(await Order.exists({ userId: 310 })) && !(await ChatMessage.exists({ orderId: done.id })) && !(await User.exists({ userId: 310 })));
     check('Чужие заказы не тронуты', await Order.exists({ _id: other._id }));
     check('Клиенту подтверждение, художнице уведомление',
-        /данные удалены \(заказов: 2\)/.test(textOf(to(310).filter(c => c.method === 'sendMessage').at(-1))) && /удалил свои данные/.test(textOf(lastTo(ADMIN))));
+        /Данные удалены \(заказов: 2\)/.test(textOf(to(310).filter(c => c.method === 'sendMessage').at(-1))) && /удалил свои данные/.test(textOf(lastTo(ADMIN))));
 
     await BannedUser.create({ userId: 312 });
     await mk({ userId: 312, status: 'declined' });
@@ -241,7 +241,7 @@ function runIndex(env) {
             button: window.Telegram.WebApp.MainButton.text
         }));
         check('Форма при закрытом приёме: баннер и кнопка «Уведомить меня»',
-            st.banner !== 'none' && /временно закрыт/.test(st.bannerText) && /Уведомить меня/.test(st.button), JSON.stringify(st));
+            st.banner !== 'none' && /Приём заказов закрыт/.test(st.bannerText) && /Уведомить меня/.test(st.button), JSON.stringify(st));
         await page.evaluate(() => subscribeToOpening());
         await new Promise(r => setTimeout(r, 800));
         check('Кнопка подписывает на уведомление', (await User.findOne({ userId: 340 }))?.notifyOnOpen === true);

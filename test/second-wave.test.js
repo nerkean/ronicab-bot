@@ -112,7 +112,7 @@ const textOf = (c) => c ? (c.payload.text || c.payload.caption || '') : '';
     sent = await sendProgressUpdates(bot, t3);
     const ping = to(601, 'sendMessage').at(-1);
     check('Через 3 дня: клиенту «работа идёт» с номером заказа и сроком',
-        sent === 1 && /Работа над заказом/.test(textOf(ping)) && textOf(ping).includes(work.id.slice(-6)), `sent=${sent} ${textOf(ping)}`);
+        sent === 1 && /Работаю над заказом/.test(textOf(ping)) && textOf(ping).includes(work.id.slice(-6)), `sent=${sent} ${textOf(ping)}`);
     check('Не пишем, пока клиент должен ответить на скетч, и когда срок уже прошёл',
         !to(602).length && !to(603).length && sketching && late);
     check('Повторный проход сразу — без дублей', (await sendProgressUpdates(bot, t3)) === 0);
@@ -133,11 +133,11 @@ const textOf = (c) => c ? (c.payload.text || c.payload.caption || '') : '';
     const declined = await Order.findById(pend.id);
     const declineMsg = to(701, 'sendMessage').at(-1);
     check('Отклонение с причиной из админки: статус, причина в заказе', r.status === 200 && declined.status === 'declined' && declined.declineReason === 'busy');
-    check('Клиенту — причина на его языке (en)', /can't take this order/.test(textOf(declineMsg)) && /doesn't have time/.test(textOf(declineMsg)), textOf(declineMsg));
+    check('Клиенту — причина на его языке (en)', /can't take this order/.test(textOf(declineMsg)) && /don't have time/.test(textOf(declineMsg)), textOf(declineMsg));
     const pend2 = await mk({ userId: 702, status: 'pending' });
     calls.length = 0;
     r = await actions.declineOrder(bot, pend2.id);
-    check('Без причины — прежний текст', r.ok && /не может взять заказ в работу/.test(textOf(to(702, 'sendMessage').at(-1))));
+    check('Без причины — прежний текст', r.ok && /не могу взять этот заказ/.test(textOf(to(702, 'sendMessage').at(-1))));
 
     // ---------- «Нужно к дате» ----------
     await setSetting('work_days', 7);

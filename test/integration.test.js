@@ -137,7 +137,7 @@ function initData(user) {
     await queue.expireUnpaidOrders(bot);
     a = await Order.findById(orderA.id); b = await Order.findById(orderB.id);
     check('Просроченный заказ → expired, очередь сдвинулась', a.status === 'expired' && b.status === 'awaiting_payment', `${a.status} ${b.status}`);
-    check('Клиенту ушло уведомление о просрочке', /истекло/.test(callsTo(201, 'sendMessage').at(-1)?.payload.text || ''));
+    check('Клиенту ушло уведомление о просрочке', /вышло/.test(callsTo(201, 'sendMessage').at(-1)?.payload.text || ''));
 
     // Чек прислан → не протухает
     await cb(202, `method_uah_${orderB.id}`);
