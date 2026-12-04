@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Панель управления</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="/error-report.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer">
     
@@ -240,6 +241,7 @@
         .due-row { display: flex; gap: 10px; margin-top: 10px; }
         .due-row input { flex: 1; min-width: 0; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); font-family: 'Inter'; font-size: 16px; outline: none; }
         .due-row input:focus { box-shadow: 0 0 0 2px var(--accent); }
+        .due-row select { flex: 1; min-width: 0; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); font-family: 'Inter'; font-size: 16px; outline: none; }
         .due-row button { width: auto; padding: 14px 18px; }
         .work-img { width: 100%; border-radius: 14px; margin: 0 0 14px; max-height: 340px; object-fit: contain; background: var(--card-bg); }
         #work-file { display: none; }
@@ -472,7 +474,7 @@
             const res = await fetch(endpoint, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bodyData)
             });
-            if (res.status === 403) throw new Error('Сессия устарела — закройте и откройте админку заново');
+            if (res.status === 403) throw new Error('Сессия устарела - закройте и откройте админку заново');
             if (!res.ok) throw new Error((await res.text()) || 'Ошибка сервера');
             return res.json();
         }
@@ -775,6 +777,7 @@
                 <div class="detail-row"><span>Что рисуем</span> ${esc(OPTION_NAMES[o.format] || o.format)}, ${esc(OPTION_NAMES[o.color] || o.color)}, персонажей: ${esc(o.characters || 1)}, ${esc(OPTION_NAMES[o.background] || o.background || '—')}</div>
                 <div class="detail-row"><span>Сумма</span> <b>${esc(o.priceUah || o.price || 0)} ₴</b> · ${esc(o.priceUsdt ?? '—')} USDT · ${esc(o.priceStars ?? '—')} ⭐️${o.paymentMethod ? ` · оплата: ${esc(o.paymentMethod)}` : ''}</div>
                 <div class="detail-row"><span>Срочность</span> ${o.isUrgent ? '<b style="color:var(--warning)">⚡️ Да (Вне очереди)</b>' : 'Обычная'}</div>
+                ${o.neededBy ? `<div class="detail-row"><span>Нужно к</span> <b>${esc(new Date(o.neededBy + 'T00:00:00Z').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' }))}</b></div>` : ''}
                 ${o.dueDate ? `<div class="detail-row"><span>Срок</span> до ${esc(new Date(o.dueDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }))}</div>` : ''}
                 ${o.sketchStatus ? `<div class="detail-row"><span>Скетч</span> ${esc(SKETCH_STATUS[o.sketchStatus] || o.sketchStatus)} · правок: ${esc(o.sketchRevisions || 0)}</div>` : ''}
                 <div class="detail-row"><span>ТЗ / Описание</span> ${o.description ? esc(o.description) : '<i>Нет описания</i>'}</div>
@@ -840,8 +843,8 @@
                     <div class="client-head"><span>👤 ${esc(o.username)}</span>${regular}</div>
                     <div class="client-stats">${stats}</div>
                     ${others ? `<div class="client-orders">${others}</div>` : ''}
-                    <label class="client-note-label" for="client-note">📝 Заметка — видите только вы</label>
-                    <textarea id="client-note" class="client-note" maxlength="1000" placeholder="Заметка о клиенте — видите только вы (например: «любит пастель, платит быстро»)">${esc(c.note || '')}</textarea>
+                    <label class="client-note-label" for="client-note">📝 Заметка - видите только вы</label>
+                    <textarea id="client-note" class="client-note" maxlength="1000" placeholder="Заметка о клиенте - видите только вы (например: «любит пастель, платит быстро»)">${esc(c.note || '')}</textarea>
                     <div class="client-note-status" id="client-note-status"></div>
                 </div>`;
         }
@@ -894,8 +897,10 @@
 
             switch (o.status) {
                 case 'pending':
-                    return box('🆕 Новая заявка', 'Примите заказ — клиенту уйдут способы оплаты. Если мест нет, он встанет в лист ожидания (срочный — вне очереди).',
-                        `<div class="work-btns two">${act('accept', 'fa-check', 'Принять', 'btn-success')}${act('decline', 'fa-xmark', 'Отклонить', 'btn-danger')}</div><div class="work-btns">${chat}</div>`);
+                    return box('🆕 Новая заявка', 'Примите заказ - клиенту уйдут способы оплаты. Если мест нет, он встанет в лист ожидания (срочный - вне очереди).',
+                        `<div class="work-btns two">${act('accept', 'fa-check', 'Принять', 'btn-success')}<button class="btn-primary btn-danger" data-work onclick="declineWithReason('${id}')"><i class="fa-solid fa-xmark"></i> Отклонить</button></div>` +
+                        `<div class="due-row"><select id="decline-reason" aria-label="Причина отказа">${DECLINE_REASONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>` +
+                        `<div class="work-btns">${chat}</div>`);
                 case 'waitlist':
                     return box('⏳ В листе ожидания', 'Заказ сам перейдёт к оплате, когда освободится место.', `<div class="work-btns">${chat}</div>`);
                 case 'awaiting_payment':
@@ -903,7 +908,7 @@
                         return box('💸 Клиент прислал чек', `Способ: ${esc(o.paymentMethod || '—')}. Проверьте поступление и подтвердите.`,
                             img('receipt') + `<div class="work-btns two">${act('confirm_payment', 'fa-check', 'Оплата пришла', 'btn-success')}${act('reject_payment', 'fa-xmark', 'Отклонить чек', 'btn-danger')}</div><div class="work-btns">${chat}</div>`);
                     }
-                    return box('💳 Ждём оплату', (o.paymentDeadline ? `Оплатить до ${esc(fmtDateTime(o.paymentDeadline))}. ` : '') + 'Если клиент оплатил другим способом — подтвердите вручную.',
+                    return box('💳 Ждём оплату', (o.paymentDeadline ? `Оплатить до ${esc(fmtDateTime(o.paymentDeadline))}. ` : '') + 'Если клиент оплатил другим способом - подтвердите вручную.',
                         `<div class="work-btns">${act('confirm_payment', 'fa-check', 'Подтвердить оплату', 'btn-success')}${chat}</div>`);
                 case 'accepted': {
                     const sketch = { sent: 'скетч отправлен, ждём ответа', revision_requested: 'клиент просит правки', approved: 'скетч утверждён' }[o.sketchStatus] || 'скетч ещё не отправлен';
@@ -915,7 +920,11 @@
                         `<div class="work-btns" style="margin-top:10px">${chat}${refund}</div>`);
                 }
                 case 'completed':
-                    return box('✅ Завершён', o.rating > 0 ? 'Клиент оставил отзыв — он ниже.' : 'Клиент получил арт.', (o.finalImageFileId ? img('art') : '') + (refund ? `<div class="work-btns">${refund}</div>` : ''));
+                    return box('✅ Завершён', (o.rating > 0 ? 'Клиент оставил отзыв - он ниже.' : 'Клиент получил арт.') +
+                        (o.artShareAllowed ? (o.artPublishedAt ? ' Арт опубликован в канале.' : ' Клиент разрешил показать арт.') : ''),
+                        (o.finalImageFileId ? img('art') : '') +
+                        (o.artShareAllowed && o.finalImageFileId && !o.artPublishedAt ? `<div class="work-btns">${act('publish_art', 'fa-bullhorn', 'Опубликовать арт в канал', 'btn-success')}</div>` : '') +
+                        (refund ? `<div class="work-btns">${refund}</div>` : ''));
                 default:
                     return '';
             }
@@ -959,7 +968,8 @@
         const CONFIRM_TEXT = {
             decline: 'Отклонить заявку? Клиент получит сообщение.',
             reject_payment: 'Отклонить чек? Клиент сможет прислать новый.',
-            refund: 'Вернуть звёзды клиенту и отменить заказ?'
+            refund: 'Вернуть звёзды клиенту и отменить заказ?',
+            publish_art: 'Опубликовать арт в канале отзывов?'
         };
         async function orderAction(orderId, action, extra = {}) {
             const run = async () => {
@@ -983,6 +993,20 @@
             tg.showConfirm(CONFIRM_TEXT[action], (ok) => { if (ok) run(); });
         }
 
+        // Причина отказа уходит клиенту вежливым текстом на его языке (decline_reason_* в локалях)
+        const DECLINE_REASONS = [
+            ['', 'Причина отказа: без объяснения'],
+            ['style', 'Не мой стиль / не рисую такое'],
+            ['complex', 'Слишком сложно для этой цены'],
+            ['busy', 'Сейчас нет времени'],
+            ['content', 'Не беру такую тематику'],
+            ['references', 'Не хватает референсов / ТЗ']
+        ];
+        function declineWithReason(orderId) {
+            const reason = document.getElementById('decline-reason')?.value || '';
+            orderAction(orderId, 'decline', { reason });
+        }
+
         function changeDue(orderId) {
             const days = Number(document.getElementById('due-days').value);
             if (!Number.isInteger(days) || days < 1 || days > 60) return tg.showAlert('Укажите число дней от 1 до 60');
@@ -1000,7 +1024,7 @@
         workFile.addEventListener('change', () => {
             const file = workFile.files[0];
             if (!file) return;
-            if (file.size > 10 * 1024 * 1024) return tg.showAlert('Картинка больше 10 МБ — Telegram такую не примет. Сохраните её поменьше.');
+            if (file.size > 10 * 1024 * 1024) return tg.showAlert('Картинка больше 10 МБ - Telegram такую не примет. Сохраните её поменьше.');
             const { orderId, kind } = workFile.dataset;
             const question = kind === 'art' ? 'Отправить этот арт клиенту и завершить заказ?' : 'Отправить этот скетч клиенту на согласование?';
             tg.showConfirm(question, async (ok) => {
@@ -1106,7 +1130,7 @@
         const SETTINGS_SECTIONS = [
             { icon: 'fa-sliders', title: 'Очередь и оплата', fields: [
                 { source: 'settings', key: 'commissions_open', label: 'Приём заказов открыт', type: 'checkbox',
-                  hint: 'Выключено — форма показывает «сейчас не принимаю» и предлагает подписаться. При включении подписчикам уйдёт уведомление. То же: /open и /close в боте' },
+                  hint: 'Выключено - форма показывает «сейчас не принимаю» и предлагает подписаться. При включении подписчикам уйдёт уведомление. То же: /open и /close в боте' },
                 { source: 'settings', key: 'max_slots', label: 'Слотов одновременно', type: 'number', step: 1,
                   hint: 'Сверх лимита заказы попадают в лист ожидания' },
                 { source: 'settings', key: 'payment_timeout_hours', label: 'Часов на оплату', type: 'number', step: 1,
@@ -1115,8 +1139,14 @@
                   hint: 'Срок готовности после оплаты, его видит клиент. По заказу можно изменить на экране заказа' },
                 { source: 'settings', key: 'free_revisions', label: 'Бесплатных правок скетча', type: 'number', step: 1,
                   hint: 'Дальше правки обсуждаются отдельно' },
+                { source: 'settings', key: 'progress_ping_days', label: 'Писать клиенту «работа идёт», раз в N дней', type: 'number', step: 1,
+                  hint: 'Чтобы клиент не волновался: «🖌 Работа идёт, срок - …». 0 - не писать. Не приходит в отпуске, после срока и пока клиент не ответил на скетч' },
+                { source: 'settings', key: 'vacation_until', label: 'В отпуске до (включительно)', type: 'date',
+                  hint: 'Пока идёт отпуск, в форме плашка «в отпуске до …», а клиентам в переписке - автоответ (раз в 12 ч). Сообщения всё равно приходят вам. Очистите поле - отпуск закончится' },
+                { source: 'settings', key: 'vacation_note', label: 'Пара слов клиентам на время отпуска', type: 'text',
+                  hint: 'Необязательно. Например: «Уехала на море, вернусь отдохнувшей 🌊»' },
                 { source: 'settings', key: 'daily_digest', label: 'Утренняя сводка в бот', type: 'checkbox',
-                  hint: 'Раз в день: новые заявки, чеки на проверку, сроки. Если дел нет и в работе пусто — не приходит' },
+                  hint: 'Раз в день: новые заявки, чеки на проверку, сроки. Если дел нет и в работе пусто - не приходит' },
                 { source: 'settings', key: 'digest_hour', label: 'Час сводки (по Киеву, 0–23)', type: 'number', step: 1 }
             ]},
             { icon: 'fa-tags', title: 'Прайс, ₴', fields: [
@@ -1142,13 +1172,13 @@
             ]},
             { icon: 'fa-bolt', title: 'Быстрые ответы', single: true, fields: [
                 { source: 'settings', key: 'quick_replies', label: 'Шаблоны (по одному на строку, до 6)', type: 'textarea',
-                  hint: 'Появляются кнопками, когда вы нажимаете «Написать клиенту» или «↩️ Ответить»: одно нажатие — и шаблон ушёл клиенту' }
+                  hint: 'Появляются кнопками, когда вы нажимаете «Написать клиенту» или «↩️ Ответить»: одно нажатие - и шаблон ушёл клиенту' }
             ]},
             { icon: 'fa-credit-card', title: 'Реквизиты', single: true, fields: [
                 { source: 'settings', key: 'payment_card', label: 'Номер карты (UAH)', type: 'text',
-                  hint: 'Пусто — клиент не сможет выбрать оплату картой' },
+                  hint: 'Пусто - клиент не сможет выбрать оплату картой' },
                 { source: 'settings', key: 'usdt_wallet', label: 'Кошелёк USDT (TRC-20)', type: 'text',
-                  hint: 'Пусто — оплата в USDT недоступна' }
+                  hint: 'Пусто - оплата в USDT недоступна' }
             ]},
             { icon: 'fa-link', title: 'Ссылки и канал', single: true, fields: [
                 { source: 'settings', key: 'social_telegram', label: 'Telegram-канал (https://t.me/...)', type: 'text' },
@@ -1157,9 +1187,11 @@
                 { source: 'settings', key: 'rules_channel', label: 'Канал для /post_rules', type: 'text',
                   hint: '@username канала, бот должен быть в нём админом' },
                 { source: 'settings', key: 'banner_url', label: 'Картинка приветствия /start (ссылка)', type: 'text',
-                  hint: 'Пусто — первая работа из портфолио' },
+                  hint: 'Пусто - первая работа из портфолио' },
+                { source: 'settings', key: 'sketch_watermark', label: 'Водяной знак на скетче', type: 'text',
+                  hint: 'Полупрозрачный ник по диагонали, чтобы скетч не забрали без оплаты. Только латиница, например @ronicab. Пусто - без знака. Готовый арт уходит без знака' },
                 { source: 'settings', key: 'art_credit', label: 'Отметка в подписи к готовому арту', type: 'text',
-                  hint: 'Например @ronicab: клиент увидит «если будете публиковать арт, отметьте @ronicab». Пусто — без этой строки' }
+                  hint: 'Например @ronicab: клиент увидит «если будете публиковать арт, отметьте @ronicab». Пусто - без этой строки' }
             ]}
         ];
         const fieldId = (f) => `set-${f.source}-${f.key.replace(/\./g, '-')}`;

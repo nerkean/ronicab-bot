@@ -24,6 +24,8 @@ const { isCommissionsOpen, subscribeToOpening, notifyOpenSubscribers } = require
 const { reportError } = require('./services/alertService');
 const { computeMetrics, buildOrdersCsv } = require('./services/analyticsService');
 const { updateUsdtRate } = require('./services/ratesService');
+const { getVacation } = require('./services/vacationService');
+const { kyivNow } = require('./services/digestService');
 const Order = require('./models/Order');
 const BannedUser = require('./models/BannedUser');
 const User = require('./models/User');
@@ -135,6 +137,47 @@ module.exports = function createServer(bot) {
         res.status(dbOk ? 200 : 503).json({ status: dbOk ? 'ok' : 'db_unavailable', uptime: Math.round(process.uptime()) });
     });
 
+    // Отзывы для формы заказа (галерея «Что говорят клиенты»): свежие с оценкой от 4 и текстом.
+    // Имя — только если клиент сам не скрыл его (у старых отзывов это неизвестно — имя не показываем)
+    const REVIEWS_IN_FORM = 6;
+    app.get('/api/reviews', async (req, res) => {
+        try {
+            res.set('Cache-Control', 'public, max-age=300');
+            const orders = await Order.find({ status: 'completed', rating: { $gte: 4 }, reviewText: { $nin: ['', null] } })
+                .sort({ createdAt: -1 }).limit(REVIEWS_IN_FORM).select('rating reviewText reviewAnonymous username format').lean();
+            res.json({ reviews: orders.map(o => ({
+                rating: o.rating,
+                text: o.reviewText.length > 280 ? o.reviewText.slice(0, 279) + '…' : o.reviewText,
+                name: o.reviewAnonymous === false && o.username ? o.username : null,
+                format: o.format || null
+            })) });
+        } catch (error) {
+            reportError('API /api/reviews', error);
+            res.status(500).json({ reviews: [] });
+        }
+    });
+
+    // Ошибки JavaScript со страниц Mini App (public/error-report.js) → алерт художнице.
+    // Только с подписанным initData (иначе любой мог бы слать художнице «алерты»), свой лимит в час,
+    // чтобы ошибки страниц не вытеснили алерты о сбоях самого бота.
+    const CLIENT_ERROR_PAGES = ['/', '/index.html', '/review.html', '/admin.html'];
+    const CLIENT_ERRORS_PER_HOUR = 5;
+    const clientErrorLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: 'Слишком много попыток.' });
+    let clientErrorWindow = 0, clientErrorCount = 0;
+    app.post('/api/client-error', clientErrorLimiter, (req, res) => {
+        const { page, message, source, initData } = req.body || {};
+        if (!verifyTelegramWebAppData(initData, process.env.BOT_TOKEN)) return res.sendStatus(403);
+        if (!CLIENT_ERROR_PAGES.includes(page) || typeof message !== 'string' || !message.trim()) return res.sendStatus(400);
+        const now = Date.now();
+        if (now - clientErrorWindow > 60 * 60 * 1000) { clientErrorWindow = now; clientErrorCount = 0; }
+        if (clientErrorCount >= CLIENT_ERRORS_PER_HOUR) return res.sendStatus(204);
+        clientErrorCount++;
+        const user = getUserFromInitData(initData);
+        const where = typeof source === 'string' && source ? ` (${source.slice(0, 200)})` : '';
+        reportError(`Mini App ${page === '/' ? '/index.html' : page}`, new Error(`${message.slice(0, 300)}${where} · клиент ${user?.id ?? '?'}`));
+        res.sendStatus(204);
+    });
+
     app.get('/privacy-policy', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'privacy-policy.html')));
     app.get('/api/locales/:lang', (req, res) => {
         const lang = normalizeLang(req.params.lang);
@@ -145,12 +188,12 @@ module.exports = function createServer(bot) {
     app.get('/api/prices', async (req, res) => {
         try {
             res.set('Cache-Control', 'no-cache');
-            const [prices, commissionsOpen, maxSlots, workDays, active] = await Promise.all([
-                getPublicPrices(), isCommissionsOpen(), getSetting('max_slots'), getSetting('work_days'), countActiveOrders()
+            const [prices, commissionsOpen, maxSlots, workDays, active, vacation] = await Promise.all([
+                getPublicPrices(), isCommissionsOpen(), getSetting('max_slots'), getSetting('work_days'), countActiveOrders(), getVacation()
             ]);
             // Очередь для формы: сколько мест свободно и примерный срок после оплаты
             const queue = { maxSlots, freeSlots: Math.max(maxSlots - active, 0), workDays, maxReferences: MAX_REFERENCES };
-            res.json({ ...prices, commissionsOpen, queue });
+            res.json({ ...prices, commissionsOpen, queue, vacation });
         } catch (error) {
             console.error('[API /api/prices] ОШИБКА:', error);
             res.status(500).json({ error: 'Внутренняя ошибка сервера' });
@@ -196,6 +239,16 @@ module.exports = function createServer(bot) {
         }
     });
 
+    // «📅 Нужно к 15 декабря» + предупреждение, если это раньше обычного срока работы
+    async function neededByLine(order) {
+        const [y, m, d] = order.neededBy.split('-').map(Number);
+        const date = new Date(Date.UTC(y, m - 1, d));
+        const human = date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+        const daysLeft = Math.round((date - Date.parse(kyivNow().date)) / 864e5);
+        const workDays = await getSetting('work_days');
+        return `📅 Нужно к <b>${human}</b>` + (daysLeft < workDays ? ` · ⚠️ это через ${daysLeft} дн., обычный срок - ${workDays}` : '');
+    }
+
     // Уведомление админу о новом заказе. Возвращает file_id референсов (пустой массив, если их нет).
     // Новый заказ: референсы уходят в хранилище (file_id → заказ), художнице — коротко + «Открыть в админке»
     async function notifyAdminAboutOrder(order, imageBuffers, referenceUnchecked = false) {
@@ -209,14 +262,21 @@ module.exports = function createServer(bot) {
         const note = client?.adminNote ? `📝 ${escapeHtml(client.adminNote.length > 120 ? client.adminNote.slice(0, 120) + '…' : client.adminNote)}` : '';
         await notifyAdminAboutOrderEvent(bot.telegram, order, '🆕 <b>Новый заказ</b>', [
             `💰 <b>${order.priceUah} ₴</b>${order.isUrgent ? ' · 🚨 <b>срочный</b>' : ''}${refs ? ' · ' + refs : ''}`,
+            order.neededBy ? await neededByLine(order) : '',
             doneBefore ? `💜 Постоянный клиент: уже ${doneBefore} ${doneBefore === 1 ? 'заказ' : 'заказа(ов)'}` : '',
             note,
-            referenceUnchecked ? '⚠️ <i>Референс не проверен NSFW-фильтром (сервис недоступен) — открывай осторожно</i>' : ''
+            referenceUnchecked ? '⚠️ <i>Референс не проверен NSFW-фильтром (сервис недоступен) - открывай осторожно</i>' : ''
         ]);
         return fileIds;
     }
 
+    // Клиенты, чья заявка сейчас создаётся. Проверка «нет ли активной заявки» и создание заказа
+    // разнесены во времени (NSFW-фильтр, отправка художнице), поэтому два одновременных запроса
+    // иначе создали бы две заявки. Инстанс один (pm2), так что блокировки в памяти достаточно.
+    const ordersInProgress = new Set();
+
     app.post('/api/order', orderLimiter, uploadReferences, async (req, res) => {
+        let lockedUserId = null;
         try {
             const { format, color, characters, background, description, initData } = req.body;
             const isUrgent = req.body.isUrgent === 'true';
@@ -235,9 +295,23 @@ module.exports = function createServer(bot) {
             if (!isValidOrderOptions({ format, color, characters, background })) {
                 return res.status(400).send('Некорректные параметры заказа');
             }
+            // «Нужно к дате» (необязательно): YYYY-MM-DD, от завтра до года вперёд по Киеву
+            const neededBy = typeof req.body.neededBy === 'string' ? req.body.neededBy.trim() : '';
+            if (neededBy) {
+                const kyivIn = (days) => kyivNow(new Date(Date.now() + days * 864e5)).date;
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(neededBy) || isNaN(Date.parse(neededBy)) || neededBy < kyivIn(1) || neededBy > kyivIn(365)) {
+                    return res.status(400).send(tClient('order_needed_by_invalid'));
+                }
+            }
             if (typeof description !== 'string' || description.length > MAX_DESCRIPTION_LENGTH) {
                 return res.status(400).send(`Описание должно быть не длиннее ${MAX_DESCRIPTION_LENGTH} символов`);
             }
+
+            if (ordersInProgress.has(user.id)) {
+                return res.status(429).send('У вас уже есть активная заявка на рассмотрении или оплате. Пожалуйста, дождитесь ее обработки.');
+            }
+            ordersInProgress.add(user.id);
+            lockedUserId = user.id;
 
             const existingActiveOrder = await Order.exists({
                 userId: user.id,
@@ -267,6 +341,7 @@ module.exports = function createServer(bot) {
                 priceUsdt: prices.usdt,
                 priceStars: prices.stars,
                 isUrgent,
+                neededBy: neededBy || null,
                 status: 'pending'
             });
 
@@ -290,6 +365,8 @@ module.exports = function createServer(bot) {
         } catch (error) {
             console.error('[API /api/order] КРИТИЧЕСКАЯ ОШИБКА:', error);
             res.status(500).send('Внутренняя ошибка сервера. Пожалуйста, попробуйте позже');
+        } finally {
+            if (lockedUserId !== null) ordersInProgress.delete(lockedUserId);
         }
     });
 
@@ -315,8 +392,8 @@ module.exports = function createServer(bot) {
             if (!order) return res.status(404).json({ error: 'Заказ не найден' });
 
             const invoiceLink = await bot.telegram.createInvoiceLink({
-                title: 'Чаевые художнику 🎨',
-                description: 'Благодарность за работу',
+                title: 'Чаевые 🎨',
+                description: 'Спасибо за поддержку 💜',
                 payload: `tip_${order.id}`,
                 provider_token: '',
                 currency: 'XTR',
@@ -379,7 +456,7 @@ module.exports = function createServer(bot) {
             // Атомарно: отзыв сохраняется только если его ещё не было (защита от двойной отправки)
             const updated = await Order.findOneAndUpdate(
                 { _id: order._id, rating: { $in: [0, null] } },
-                { rating, reviewText: text },
+                { rating, reviewText: text, reviewAnonymous: isAnonymous === true, artShareAllowed: req.body.shareArt === true && !!order.finalImageFileId },
                 { returnDocument: 'after' }
             );
             if (!updated) return res.status(400).send('Вы уже оставили отзыв!');
@@ -388,7 +465,7 @@ module.exports = function createServer(bot) {
             const inactiveStars = '🌑'.repeat(5 - rating);
             const reviewContent = text ? `<i>«${escapeHtml(text)}»</i>` : '<i>Без текста</i>';
             const tipSection = (updated.tipAmount && updated.tipAmount > 0)
-                ? `\n💖 <b>Чаевые художнику:</b> + ${updated.tipAmount} ⭐️ Stars\n`
+                ? `\n💖 <b>Чаевые:</b> + ${updated.tipAmount} ⭐️ Stars\n`
                 : '';
 
             // Если галочка нажата, прячем реальный юзернейм
@@ -412,13 +489,25 @@ ${tipSection}
 
             const targetChatId = process.env.REVIEWS_CHANNEL_ID || process.env.ADMIN_ID;
 
-            await bot.telegram.sendMessage(targetChatId, messageHtml, {
-                parse_mode: 'HTML'
-            });
+            try {
+                await bot.telegram.sendMessage(targetChatId, messageHtml, {
+                    parse_mode: 'HTML'
+                });
+            } catch (sendError) {
+                // Пост не ушёл — снимаем оценку, иначе клиент не сможет отправить отзыв повторно
+                await Order.updateOne({ _id: order._id, rating }, { rating: 0, reviewText: '', reviewAnonymous: null, artShareAllowed: false });
+                throw sendError;
+            }
+
+            // Клиент разрешил показать арт — художнице сигнал, публикация кнопкой в админке
+            if (updated.artShareAllowed) {
+                await notifyAdminAboutOrderEvent(bot.telegram, updated, '🖼 <b>Клиент разрешил показать арт</b>',
+                    ['Опубликовать в канале - кнопкой в админке.']).catch(e => reportError('Уведомление «можно показать арт»', e));
+            }
 
             res.status(200).send('OK');
         } catch (e) {
-            console.error('Ошибка отзыва:', e);
+            reportError('API /api/review', e);
             res.status(500).send('Error');
         }
     });
@@ -432,7 +521,7 @@ ${tipSection}
             return res.status(403).send('Невалидная подпись');
         }
         const user = getUserFromInitData(initData);
-        if (!user || user.id.toString() !== process.env.ADMIN_ID) {
+        if (!user || user.id == null || String(user.id) !== process.env.ADMIN_ID) {
             return res.status(403).send('Доступ запрещен');
         }
         next();
@@ -673,11 +762,12 @@ ${tipSection}
     // Кнопки на экране заказа. Каждое действие атомарно: двойное нажатие или устаревший экран не сработают дважды.
     const ORDER_ACTIONS = {
         accept: (o) => actions.acceptOrder(bot, o),
-        decline: (o) => actions.declineOrder(bot, o),
+        decline: (o, body) => actions.declineOrder(bot, o, body.reason),
         confirm_payment: (o) => actions.confirmPayment(bot, o),
         reject_payment: (o) => actions.rejectPayment(bot, o),
         due_date: (o, body) => actions.changeDueDate(bot, o, body.days),
         refund: (o) => actions.refundStars(bot, o),
+        publish_art: (o) => actions.publishArt(bot, o),
         chat: (o) => actions.openAdminChat(bot, o, CHAT_STATUSES)
     };
     app.post('/api/admin/order/action', checkAdmin, async (req, res) => {

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Отзыв · ronicab</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="/error-report.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer">
 
@@ -82,6 +83,7 @@
         .text-counter { text-align: right; font-size: 12px; color: var(--muted); font-weight: 600; margin: 6px 4px 0; font-variant-numeric: tabular-nums; }
         .text-counter.near { color: var(--pink); }
 
+        [hidden] { display: none !important; }
         .anonymous-card { display: flex; align-items: center; gap: 12px; text-align: left; background: var(--surface-2); border-radius: 18px; padding: 14px 16px; margin-top: 12px; border: 1.5px solid transparent; transition: 0.3s; }
         .anonymous-card.active { border-color: var(--lav); background: var(--surface); }
         .anonymous-icon { width: 38px; height: 38px; border-radius: 12px; background: var(--surface); color: var(--lav); display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: 0.3s; }
@@ -157,8 +159,8 @@
     </div>
 
     <div class="card fade-in-up delay-1">
-        <h1 data-i18n="review_title">Арт готов!</h1>
-        <p class="subtitle" id="review-subtitle" data-i18n="review_subtitle">Вам понравился результат?<br>Оцените мою работу.</p>
+        <h1 data-i18n="review_title">Арт готов</h1>
+        <p class="subtitle" id="review-subtitle" data-i18n="review_subtitle">Вам понравилось?<br>Оцените мою работу</p>
 
         <div class="stars" role="radiogroup" aria-labelledby="review-subtitle">
             <button type="button" class="star" data-value="5" role="radio" aria-checked="false" aria-label="5"><i class="fa-solid fa-star" aria-hidden="true"></i></button>
@@ -169,14 +171,14 @@
         </div>
         <div class="rating-label" id="rating-label" aria-live="polite"></div>
 
-        <textarea id="review-text" maxlength="1000" aria-label="Отзыв" data-i18n-aria="review_text_aria" data-i18n-ph="review_ph" placeholder="Расскажите о ваших впечатлениях... (необязательно)"></textarea>
+        <textarea id="review-text" maxlength="1000" aria-label="Текст отзыва" data-i18n-aria="review_text_aria" data-i18n-ph="review_ph" placeholder="Пара слов о впечатлениях (необязательно)"></textarea>
         <div class="text-counter" id="text-counter" aria-live="polite">0 / 1000</div>
 
         <div class="anonymous-card" id="anon-wrapper">
             <span class="anonymous-icon" aria-hidden="true"><i class="fa-solid fa-user-secret"></i></span>
             <span class="anonymous-text">
                 <label for="is-anonymous" class="anonymous-title" data-i18n="review_anon_title">Анонимный отзыв</label>
-                <span class="anonymous-desc" id="anon-desc" data-i18n="review_anon_desc">Скрыть имя в публичном канале</span>
+                <span class="anonymous-desc" id="anon-desc" data-i18n="review_anon_desc">Не показывать имя в канале</span>
             </span>
             <label class="switch">
                 <input type="checkbox" id="is-anonymous" aria-describedby="anon-desc">
@@ -184,8 +186,21 @@
             </label>
         </div>
 
+        <!-- Можно показать арт: видна, только если арт есть (hasArt). Художница публикует его кнопкой в админке -->
+        <div class="anonymous-card" id="share-wrapper" hidden>
+            <span class="anonymous-icon" aria-hidden="true"><i class="fa-solid fa-images"></i></span>
+            <span class="anonymous-text">
+                <label for="is-share-art" class="anonymous-title" data-i18n="review_share_title">Можно показать арт</label>
+                <span class="anonymous-desc" id="share-desc" data-i18n="review_share_desc">Я смогу опубликовать его в своём канале</span>
+            </span>
+            <label class="switch">
+                <input type="checkbox" id="is-share-art" aria-describedby="share-desc">
+                <span class="slider"></span>
+            </label>
+        </div>
+
         <div class="tips-section">
-            <h3 id="tips-title" data-i18n="review_tip_title">Чаевые художнице</h3>
+            <h3 id="tips-title" data-i18n="review_tip_title">Чаевые</h3>
             <div class="tips-grid" role="radiogroup" aria-labelledby="tips-title">
                 <div class="tip-card" data-amount="50" role="radio" aria-checked="false" tabindex="0"><span class="amount">50</span><span class="unit">⭐️ Stars</span></div>
                 <div class="tip-card" data-amount="100" role="radio" aria-checked="false" tabindex="0"><span class="amount">100</span><span class="unit">⭐️ Stars</span></div>
@@ -193,13 +208,13 @@
             </div>
             <div class="custom-tip">
                 <span class="icon" aria-hidden="true"><i class="fa-solid fa-star"></i></span>
-                <input type="number" id="custom-tip-input" min="1" max="10000" inputmode="numeric" data-i18n-aria="review_custom_tip" aria-label="Другая сумма" data-i18n-ph="review_custom_tip" placeholder="Другая сумма...">
+                <input type="number" id="custom-tip-input" min="1" max="10000" inputmode="numeric" data-i18n-aria="review_custom_tip" aria-label="Другая сумма..." data-i18n-ph="review_custom_tip" placeholder="Другая сумма...">
             </div>
         </div>
 
         <!-- Так отзыв появится в канале (обновляется по мере ввода) -->
         <div class="preview" id="preview" aria-live="polite">
-            <div class="preview-title" data-i18n="review_preview_title">Так отзыв появится в канале</div>
+            <div class="preview-title" data-i18n="review_preview_title">Так отзыв будет выглядеть в канале</div>
             <div class="bubble" id="preview-bubble"></div>
         </div>
     </div>
@@ -210,7 +225,7 @@
     <div class="screen" id="thanks-screen" role="status">
         <div class="screen-icon"><i class="fa-solid fa-heart" aria-hidden="true"></i></div>
         <h2 data-i18n="review_thanks_title">Спасибо за отзыв!</h2>
-        <p id="thanks-text" data-i18n="review_thanks_text">Художнице очень приятно 💛</p>
+        <p id="thanks-text" data-i18n="review_thanks_text">Мне очень приятно 💛</p>
         <button type="button" class="screen-btn" onclick="tg.close()" data-i18n="web_close">Закрыть</button>
     </div>
 
@@ -218,7 +233,7 @@
     <div class="screen" id="done-screen" role="status">
         <div class="screen-icon"><i class="fa-solid fa-check" aria-hidden="true"></i></div>
         <h2 data-i18n="review_already_title">Отзыв уже оставлен</h2>
-        <p data-i18n="review_already_text">Спасибо! Ещё раз оценить этот заказ нельзя.</p>
+        <p data-i18n="review_already_text">Спасибо! Второй раз оценить этот заказ нельзя.</p>
         <button type="button" class="screen-btn" onclick="tg.close()" data-i18n="web_close">Закрыть</button>
     </div>
 
@@ -315,8 +330,48 @@
                 const data = await res.json();
                 if (data.reviewed) return showScreen('done-screen');
                 if (data.orderId) document.getElementById('art-badge').textContent = t('review_art_badge', '✦ Ваш арт · #{id}', { id: data.orderId });
-                if (data.hasArt) loadArt();
+                if (data.hasArt) { loadArt(); document.getElementById('share-wrapper').hidden = false; }
+                celebrate();
             } catch { /* не критично: сервер всё равно не примет второй отзыв */ }
+        }
+
+        // «Арт готов»: конфетти один раз на заказ (повторное открытие страницы — без них).
+        // Без анимации, если в системе включено «уменьшить движение»
+        function celebrate() {
+            const key = 'confetti_' + orderId;
+            try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch { /* приватный режим */ }
+            if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            tg.HapticFeedback.notificationOccurred('success');
+            const canvas = document.createElement('canvas');
+            canvas.id = 'confetti';
+            canvas.setAttribute('aria-hidden', 'true');
+            canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50';
+            document.body.appendChild(canvas);
+            const ctx = canvas.getContext('2d');
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr;
+            ctx.scale(dpr, dpr);
+            const css = getComputedStyle(document.documentElement);
+            const colors = [css.getPropertyValue('--lav'), css.getPropertyValue('--pink'), css.getPropertyValue('--star'), '#8FD9C4'].map(c => c.trim() || '#9B7BD8');
+            const pieces = Array.from({ length: 110 }, () => ({
+                x: innerWidth / 2 + (Math.random() - 0.5) * 80, y: innerHeight * 0.3,
+                vx: (Math.random() - 0.5) * 9, vy: -Math.random() * 9 - 3,
+                size: 5 + Math.random() * 5, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3,
+                color: colors[Math.floor(Math.random() * colors.length)]
+            }));
+            const start = performance.now();
+            (function frame(now) {
+                const elapsed = now - start;
+                ctx.clearRect(0, 0, innerWidth, innerHeight);
+                ctx.globalAlpha = Math.max(0, 1 - Math.max(0, elapsed - 1400) / 600);
+                for (const p of pieces) {
+                    p.vy += 0.25; p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+                    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+                    ctx.fillStyle = p.color; ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+                    ctx.restore();
+                }
+                if (elapsed < 2000) requestAnimationFrame(frame); else canvas.remove();
+            })(start);
         }
 
         // Готовый арт в шапке. Не загрузился — остаётся градиент с кубком
@@ -389,7 +444,7 @@
                 `👤 <b>Заказчик:</b> ${anonymous ? '🤫 <i>Анонимный клиент</i>' : escapeHtml(name)}\n` +
                 `✨ <b>Оценка:</b> ${'⭐️'.repeat(currentRating)}${'🌑'.repeat(5 - currentRating)} (${currentRating}/5)\n\n` +
                 `💬 <b>Комментарий:</b>\n${text ? `<i>«${escapeHtml(text)}»</i>` : '<i>Без текста</i>'}` +
-                (selectedTip > 0 ? `\n\n💖 <b>Чаевые художнику:</b> + ${selectedTip} ⭐️ Stars` : '');
+                (selectedTip > 0 ? `\n\n💖 <b>Чаевые:</b> + ${selectedTip} ⭐️ Stars` : '');
         }
 
         function setRating(value, { haptic = true } = {}) {
@@ -424,6 +479,11 @@
             counter.textContent = `${textEl.value.length} / ${MAX_TEXT}`;
             counter.classList.toggle('near', textEl.value.length > MAX_TEXT * 0.9);
             updatePreview();
+        });
+
+        document.getElementById('is-share-art').addEventListener('change', () => {
+            tg.HapticFeedback.impactOccurred('medium');
+            document.getElementById('share-wrapper').classList.toggle('active', document.getElementById('is-share-art').checked);
         });
 
         document.getElementById('is-anonymous').addEventListener('change', () => {
@@ -480,7 +540,7 @@
 
             try {
                 if (selectedTip > 0) {
-                    tg.MainButton.setText(t('review_waiting', 'Ожидание оплаты...'));
+                    tg.MainButton.setText(t('review_waiting', 'Жду оплату...'));
                     const invRes = await fetch('/api/tip-invoice', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -488,7 +548,7 @@
                     });
                     const invData = await invRes.json().catch(() => ({}));
                     // Раньше при ошибке счёта отзыв молча уходил без чаевых — теперь говорим об этом
-                    if (!invRes.ok || !invData.invoiceLink) throw new Error(invData.error || t('review_tip_error', 'Не удалось создать счёт на чаевые'));
+                    if (!invRes.ok || !invData.invoiceLink) throw new Error(invData.error || t('review_tip_error', 'Не получилось создать счёт на чаевые. Попробуйте ещё раз'));
 
                     tg.openInvoice(invData.invoiceLink, async (status) => {
                         if (status === 'paid') {
@@ -510,7 +570,7 @@
 
         function onError(err) {
             tg.HapticFeedback.notificationOccurred('error');
-            tg.showAlert(err.message || t('review_error', 'Произошла ошибка при отправке.'));
+            tg.showAlert(err.message || t('review_error', 'Не получилось отправить. Попробуйте ещё раз.'));
             stopSending();
         }
 
@@ -518,13 +578,13 @@
             const res = await fetch('/api/review', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ orderId, rating: currentRating, text, isAnonymous, initData: tg.initData })
+                body: JSON.stringify({ orderId, rating: currentRating, text, isAnonymous, shareArt: document.getElementById('is-share-art').checked, initData: tg.initData })
             });
-            if (!res.ok) throw new Error((await res.text()) || t('review_error', 'Произошла ошибка при отправке.'));
+            if (!res.ok) throw new Error((await res.text()) || t('review_error', 'Не получилось отправить. Попробуйте ещё раз.'));
             tg.HapticFeedback.notificationOccurred('success');
             sending = false;
             tg.MainButton.hideProgress();
-            if (withTip) document.getElementById('thanks-text').innerHTML = t('review_thanks_tip', 'И спасибо за чаевые — художнице очень приятно 💛');
+            if (withTip) document.getElementById('thanks-text').innerHTML = t('review_thanks_tip', 'И спасибо за чаевые, мне очень приятно 💛');
             showScreen('thanks-screen');
         }
 

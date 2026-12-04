@@ -112,7 +112,7 @@ const channelPosts = () => calls.filter(c => c.method === 'sendMessage' && Strin
 
         await page.click('.tip-card[data-amount="100"]');
         st = await state(page);
-        check('Чаевые 100 → кнопка «Оплатить 100 ⭐️ и отправить», чаевые в предпросмотре', st.main === 'Оплатить 100 ⭐️ и отправить' && /Чаевые художнику: \+ 100/.test(st.preview), JSON.stringify(st));
+        check('Чаевые 100 → кнопка «Оплатить 100 ⭐️ и отправить», чаевые в предпросмотре', st.main === 'Оплатить 100 ⭐️ и отправить' && /Чаевые: \+ 100/.test(st.preview), JSON.stringify(st));
 
         await page.focus('.star[data-value="4"]');
         await page.keyboard.press('ArrowRight');

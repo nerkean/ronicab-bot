@@ -3,6 +3,8 @@ const { notifyAdminAboutOrderEvent } = require('./adminNotifyService');
 const Order = require('../models/Order');
 const { getSetting } = require('./settingsService');
 const { reportError } = require('./alertService');
+const { getUserT } = require('../i18n');
+const { getVacation } = require('./vacationService');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CHECK_INTERVAL_MS = 60 * 60 * 1000;
@@ -45,14 +47,49 @@ async function remindDueDates(bot) {
         const order = await Order.findOneAndUpdate({ _id: candidate._id, overdueNotifiedAt: null }, { overdueNotifiedAt: new Date() });
         if (!order) continue;
         await notifyAdminAboutOrderEvent(bot.telegram, order, '⚠️ <b>Срок прошёл</b>',
-            [`Обещано было до ${fmtAdmin(order.dueDate)}. Если нужно больше времени — измените срок в админке, клиент получит уведомление.`]);
+            [`Обещано было до ${fmtAdmin(order.dueDate)}. Если нужно больше времени - измените срок в админке, клиент получит уведомление.`]);
     }
 }
 
+// «🖌 Работа идёт»: клиенту с заказом в работе раз в progress_ping_days дней — что всё в порядке и какой срок.
+// Первый проход только запоминает время (заказ только что оплачен — клиент и так получил срок).
+// Не пишем: во время отпуска, когда срок уже прошёл (художница решает сама) и когда клиент должен ответить на скетч.
+async function sendProgressUpdates(bot, now = new Date()) {
+    const everyDays = await getSetting('progress_ping_days');
+    if (!everyDays || await getVacation(now)) return 0;
+
+    await Order.updateMany({ status: 'accepted', progressPingAt: null }, { progressPingAt: now });
+    const before = new Date(now.getTime() - everyDays * DAY_MS);
+    const candidates = await Order.find({
+        status: 'accepted', progressPingAt: { $lte: before },
+        dueDate: { $gt: now }, sketchStatus: { $ne: 'sent' }
+    }).select('_id');
+
+    let sent = 0;
+    for (const { _id } of candidates) {
+        // Атомарно: два прохода подряд не отправят одно и то же дважды
+        const order = await Order.findOneAndUpdate({ _id, progressPingAt: { $lte: before } }, { progressPingAt: now });
+        if (!order) continue;
+        const t = await getUserT(order.userId);
+        try {
+            await bot.telegram.sendMessage(order.userId,
+                t('progress_ping', { orderId: String(order.id).slice(-6), date: formatDueDate(t, order.dueDate) }), { parse_mode: 'HTML' });
+            sent++;
+        } catch (e) {
+            // Клиент заблокировал бота — не страшно, следующая попытка через тот же интервал
+            console.error(`[Работа идёт] Не доставлено клиенту ${order.userId}:`, e.message);
+        }
+    }
+    return sent;
+}
+
 function startDeadlineJob(bot) {
-    const run = () => remindDueDates(bot).catch(e => reportError('Напоминания о сроках', e));
+    const run = () => Promise.all([
+        remindDueDates(bot).catch(e => reportError('Напоминания о сроках', e)),
+        sendProgressUpdates(bot).catch(e => reportError('«Работа идёт» клиентам', e))
+    ]);
     run();
     return setInterval(run, CHECK_INTERVAL_MS);
 }
 
-module.exports = { endOfDayAfter, dueDateFromNow, formatDueDate, remindDueDates, startDeadlineJob, DAY_MS };
+module.exports = { endOfDayAfter, dueDateFromNow, formatDueDate, remindDueDates, sendProgressUpdates, startDeadlineJob, DAY_MS };

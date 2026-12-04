@@ -74,7 +74,7 @@ async function backupIfDue(bot) {
 
 function startAutoBackups(bot) {
     if (!process.env.BACKUP_CHANNEL_ID) {
-        console.log('ℹ️ BACKUP_CHANNEL_ID не задан — автобэкапы выключены');
+        console.log('ℹ️ BACKUP_CHANNEL_ID не задан - автобэкапы выключены');
         return;
     }
     backupIfDue(bot);

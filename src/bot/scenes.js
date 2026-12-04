@@ -60,7 +60,7 @@ module.exports = function register(bot) {
     });
 
     const uploadSketchScene = new Scenes.BaseScene('UPLOAD_SKETCH_SCENE');
-    uploadSketchScene.enter((ctx) => ctx.reply('✏️ Отправьте скетч (ФОТО) — он уйдёт клиенту на согласование:', Markup.inlineKeyboard([[Markup.button.callback('❌ Отмена', 'cancel_sketch')]])));
+    uploadSketchScene.enter((ctx) => ctx.reply('✏️ Отправьте скетч (ФОТО) - он уйдёт клиенту на согласование:', Markup.inlineKeyboard([[Markup.button.callback('❌ Отмена', 'cancel_sketch')]])));
     uploadSketchScene.action('cancel_sketch', (ctx) => { ctx.answerCbQuery().catch(() => {}); ctx.reply('Отправка скетча отменена.'); return ctx.scene.leave(); });
     uploadSketchScene.on('photo', async (ctx) => {
         if (!isAdmin(ctx)) return ctx.scene.leave();

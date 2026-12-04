@@ -2,3 +2,6 @@
 .env.*
 !.env.dev.example
 node_modules
+
+# Локальные бэкапы с данными клиентов — не коммитить
+backups/

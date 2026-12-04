@@ -68,16 +68,36 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
 
     calls.length = 0;
     await text(903, '📦 Мои заказы');
-    const card = (o) => to(903).find(c => textOf(c).includes(o.id.slice(-6)));
+    const list = lastTo(903);
+    check('«Мои заказы»: одно сообщение со списком активных кнопками и «История»',
+        to(903).length === 1 && [myWait, unpaid, paidCheck, sketch].every(o => kbOf(list).includes(`myo_${o.id}`)) && /История \(2\)/.test(kbOf(list)) && !kbOf(list).includes(`myo_${done.id}`), kbOf(list));
+    // Карточка открывается нажатием на заказ — то же сообщение правится
+    const press = (fromId, data) => handle({ callback_query: { id: 'cq' + uid, from: from(fromId), chat_instance: '1', data,
+        message: { message_id: 1, date: 0, chat: { id: fromId, type: 'private' }, text: 'list' } } });
+    const cards = {};
+    for (const o of [myWait, unpaid, paidCheck, sketch, done, rated]) {
+        calls.length = 0;
+        await press(903, `myo_${o.id}`);
+        cards[o.id] = to(903, 'editMessageText').at(-1);
+    }
+    const card = (o) => cards[o.id];
     check('Лист ожидания: статус в первой строке и «Вы 3-й в листе ожидания»',
         /^<b>🟠 В очереди<\/b> · <code>#/.test(textOf(card(myWait))) && textOf(card(myWait)).includes('Вы 3-й в листе ожидания'), textOf(card(myWait)));
     check('Ждёт оплату: «Оплатите заказ» и кнопка «Оплатить» первой',
         /Оплатите заказ/.test(textOf(card(unpaid))) && card(unpaid).payload.reply_markup.inline_keyboard[0][0].callback_data === `pay_${unpaid.id}`);
     check('Чек прислан: «художница проверяет оплату», без кнопки «Оплатить»',
-        /проверяет оплату/.test(textOf(card(paidCheck))) && !kbOf(card(paidCheck)).includes('pay_'));
+        /проверяю оплату/.test(textOf(card(paidCheck))) && !kbOf(card(paidCheck)).includes('pay_'));
     check('Скетч отправлен: «Скетч ждёт вашего ответа»', /Скетч ждёт вашего ответа/.test(textOf(card(sketch))));
-    check('Завершён без отзыва: просьба оценить + кнопка отзыва; длинное ТЗ обрезано',
-        /Оцените работу/.test(textOf(card(done))) && kbOf(card(done)).includes(`review.html?orderId=${done.id}&lang=ru`) && textOf(card(done)).length < 700, textOf(card(done)).length);
+    check('Завершён без отзыва: просьба оценить + кнопка отзыва; ТЗ не в карточке, а по кнопке «Моё описание»',
+        /Оцените работу/.test(textOf(card(done))) && kbOf(card(done)).includes(`review.html?orderId=${done.id}&lang=ru`) && !textOf(card(done)).includes('Очень длинное') && kbOf(card(done)).includes(`myo_d_${done.id}`), textOf(card(done)));
+    check('Карточка: этапы, опции на языке клиента, кнопка назад',
+        /Заявка ✓ › Оплата ✓ › <b>Скетч<\/b> › Покрас › Готово/.test(textOf(card(sketch))) && /Аватарка · Скетч · 1 персонаж/.test(textOf(card(sketch))) && kbOf(card(sketch)).includes('myo_list'), textOf(card(sketch)));
+    calls.length = 0;
+    await press(903, 'myo_h_0');
+    check('История: завершённые заказы кнопками, назад к списку', [done, rated].every(o => kbOf(lastTo(903)).includes(`myo_${o.id}`)) && kbOf(lastTo(903)).includes('myo_list'));
+    calls.length = 0;
+    await press(904, `myo_${done.id}`);
+    check('Чужой заказ кнопкой не открывается', !to(904, 'editMessageText').length && !to(904, 'sendMessage').length);
     check('Завершён с отзывом: без просьбы и кнопки', !/Оцените/.test(textOf(card(rated))) && !kbOf(card(rated)).includes('review.html'));
 
     // ---------- Кнопка «Очередь» ----------
@@ -89,7 +109,7 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
     await setSetting('max_slots', 5);
     await text(908, '/queue', 'en');
     q = lastTo(908);
-    check('/queue на английском при свободных местах', /Free slots: <b>.+ of 5<\/b>/.test(textOf(q)) && /You can place an order/.test(textOf(q)), textOf(q));
+    check('/queue на английском при свободных местах', /Free slots: <b>.+ of 5<\/b>/.test(textOf(q)) && /You can order now/.test(textOf(q)), textOf(q));
     await setSetting('commissions_open', false);
     await text(904, '🚦 Очередь');
     check('Приём закрыт → «Приём заказов сейчас закрыт»', /закрыт/.test(textOf(lastTo(904))));
@@ -155,11 +175,11 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
     check('В 10:00 — приходит', await sendDailyDigest(bot, morning));
     const digest = textOf(lastTo(ADMIN));
     check('Сводка: новые заявки (со срочной), чеки, просрочка, скоро срок, правки, итоги',
-        /Новых заявок: <b>1<\/b> — #\w{6} @new_one 🚨/.test(digest) && /Чеков ждут проверки: <b>1<\/b> — #\w{6} @paid_check/.test(digest) &&
+        /Новых заявок: <b>1<\/b> - #\w{6} @new_one 🚨/.test(digest) && /Чеков ждут проверки: <b>1<\/b> - #\w{6} @paid_check/.test(digest) &&
         /Срок прошёл: #\w{6} @late/.test(digest) && /Скоро срок: #\w{6} @soon/.test(digest) && /Ждут правок скетча: #\w{6} @soon/.test(digest) &&
         /В работе: 2 · 🟣 ждут оплату: 1 · 🟠 в листе ожидания: 1/.test(digest), digest);
     check('Сводка с кнопкой «Открыть админку»', kbOf(lastTo(ADMIN)).includes('admin.html'));
-    check('Второй раз в тот же день — не приходит (и после перезапуска)', !(await sendDailyDigest(bot, at(15))) && to(ADMIN).length === 1 &&
+    check('Второй раз в тот же день — не приходит (и после перезапуска)', !(await sendDailyDigest(bot, new Date(morning.getTime() + 5 * 3600e3))) && to(ADMIN).length === 1 &&
         (await Settings.findOne({ key: 'last_digest_date' })).value === day);
 
     await Settings.deleteOne({ key: 'last_digest_date' });

@@ -7,6 +7,16 @@ const { getSetting } = require('../services/settingsService');
 const { CHAT_STATUSES, shortId, messageKind, relayMessage, rememberAdminMessages, findOrderByAdminMessage, setActiveChat, getActiveChat, adminReplyKeyboard, adminHeader, sendAdminOrderMessage, markDelivered } = require('../services/chatService');
 const { openAdminChat, sendQuickReply } = require('../services/orderActionsService');
 const { isAdmin, adminOnly, findOwnOrder } = require('./common');
+const { getVacation, formatVacationDate, claimAutoreply } = require('../services/vacationService');
+
+// Художница в отпуске — клиенту автоответ (не чаще раза в 12 ч). Сообщение до неё всё равно дошло.
+async function vacationAutoreply(ctx) {
+    const vacation = await getVacation();
+    if (!vacation || !(await claimAutoreply(ctx.from.id))) return;
+    const lines = [ctx.t('vacation_autoreply', { date: formatVacationDate(ctx.t, vacation.until) })];
+    if (vacation.note) lines.push(`<i>${escapeHtml(vacation.note)}</i>`);
+    await ctx.reply(lines.join('\n\n'), { parse_mode: 'HTML' });
+}
 
 // Клиент → художница
 async function relayFromClient(ctx) {
@@ -35,6 +45,7 @@ async function relayFromClient(ctx) {
     const ids = await relayMessage(ctx.telegram, msg, process.env.ADMIN_ID, adminHeader(order, label), adminReplyKeyboard(order));
     await rememberAdminMessages(order.id, ids);
     await markDelivered(ctx.telegram, ctx.chat.id, msg.message_id);
+    await vacationAutoreply(ctx);
 }
 
 // Художница → клиент
@@ -50,7 +61,7 @@ async function relayFromAdmin(ctx) {
         return ctx.reply('ℹ️ Чтобы написать клиенту, ответьте свайпом на его сообщение или нажмите «💬 Написать клиенту» / «↩️ Ответить».');
     }
     if (!CHAT_STATUSES.includes(order.status)) {
-        return ctx.reply(`⚠️ Заказ #${shortId(order)} уже закрыт (${escapeHtml(order.status)}) — сообщение не отправлено.`);
+        return ctx.reply(`⚠️ Заказ #${shortId(order)} уже закрыт (${escapeHtml(order.status)}) - сообщение не отправлено.`);
     }
     if (!messageKind(msg)) return ctx.reply('⚠️ Такой тип сообщения не пересылается. Отправьте текст, фото, файл, голосовое или видео.');
 
@@ -112,10 +123,10 @@ module.exports = function register(bot) {
         await ctx.reply(ctx.t(paid ? 'sketch_fix_paid' : 'sketch_fix_ask'));
 
         const counter = paid
-            ? `⚠️ Бесплатные правки исчерпаны: это ${order.sketchRevisions}-я (бесплатных ${free}) — обсудите доплату`
+            ? `⚠️ Бесплатные правки исчерпаны: это ${order.sketchRevisions}-я (бесплатных ${free}) - обсудите доплату`
             : `Правка ${order.sketchRevisions} из ${free} бесплатных`;
         await sendAdminOrderMessage(bot.telegram, order,
-            `✏️ <b>Клиент просит правки скетча</b> · #${shortId(order)} · ${escapeHtml(order.username)}\n${counter}\nОписание придёт следующим сообщением. Новый скетч — кнопкой «✏️ Отправить скетч».`);
+            `✏️ <b>Клиент просит правки скетча</b> · #${shortId(order)} · ${escapeHtml(order.username)}\n${counter}\nОписание придёт следующим сообщением. Новый скетч - кнопкой «✏️ Отправить скетч».`);
     });
 
     // ==========================================

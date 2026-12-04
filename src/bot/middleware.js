@@ -8,38 +8,51 @@ module.exports = function register(bot) {
     // ==============================================
     // MIDDLEWARE
     // ==============================================
-    const userLimits = new Map();
+    // Антиспам — «запас нажатий» (token bucket): у каждого человека запас, который пополняется со временем.
+    // Быстро листать кнопки можно (запас большой), а поток спама упирается в скорость пополнения.
+    // Раньше было «не больше 5 за 3 с» со сбросом только после паузы: кто продолжал нажимать, оставался
+    // заблокированным, а нажатая кнопка «висела» с часиками.
+    // Кнопки под сообщениями (FAQ, «Мои заказы», калькулятор) — свой, более щедрый запас:
+    // они только правят сообщение. Сообщения и кнопки меню — поскромнее: текст уходит художнице в переписку.
+    const LIMITS = {
+        tap: { capacity: 30, perSecond: 5 },
+        message: { capacity: 15, perSecond: 2 }
+    };
+    // Платёжные апдейты не ограничиваем: на pre_checkout_query нужно ответить, иначе оплата сорвётся
+    const UNLIMITED_UPDATES = ['pre_checkout_query', 'shipping_query'];
+    const buckets = new Map(); // `${userId}:${kind}` → { tokens, at, warned }
 
     setInterval(() => {
         const now = Date.now();
-        for (const [userId, state] of userLimits.entries()) {
-            if (now - state.lastMessage > 60000) {
-                userLimits.delete(userId);
-            }
-        }
-    }, 60000);
+        for (const [key, b] of buckets) if (now - b.at > 60000) buckets.delete(key);
+    }, 60000).unref();
 
-    // Антиспам: не больше 5 апдейтов за 3 секунды
+    function take(userId, kind, now) {
+        const { capacity, perSecond } = LIMITS[kind];
+        const key = `${userId}:${kind}`;
+        const b = buckets.get(key) || { tokens: capacity, at: now, warned: false };
+        b.tokens = Math.min(capacity, b.tokens + ((now - b.at) / 1000) * perSecond);
+        b.at = now;
+        const allowed = b.tokens >= 1;
+        if (allowed) { b.tokens -= 1; b.warned = false; }
+        buckets.set(key, b);
+        return { allowed, bucket: b };
+    }
+
     bot.use(async (ctx, next) => {
-        if (ctx.from) {
-            const now = Date.now();
-            const userId = ctx.from.id;
-            const userState = userLimits.get(userId) || { count: 0, lastMessage: now };
+        if (!ctx.from || isAdmin(ctx) || UNLIMITED_UPDATES.includes(ctx.updateType) || ctx.message?.successful_payment) return next();
+        const kind = ctx.callbackQuery ? 'tap' : 'message';
+        const { allowed, bucket } = take(ctx.from.id, kind, Date.now());
+        if (allowed) return next();
 
-            if (now - userState.lastMessage > 3000) {
-                userState.count = 0;
-            }
-
-            userState.count++;
-            userState.lastMessage = now;
-            userLimits.set(userId, userState);
-
-            if (userState.count > 5) {
-                console.log(`[ANTI-SPAM] Игнорируем спам от пользователя ${userId}`);
-                return;
-            }
+        console.log(`[ANTI-SPAM] Слишком часто: ${ctx.from.id} (${kind})`);
+        const t = makeT(detectLang(ctx.from.language_code));
+        // Кнопке отвечаем всегда — иначе на ней крутятся часики; о сообщениях предупреждаем один раз
+        if (ctx.callbackQuery) return ctx.answerCbQuery(t('too_fast')).catch(() => {});
+        if (!bucket.warned) {
+            bucket.warned = true;
+            await ctx.reply(t('too_fast')).catch(() => {});
         }
-        return next();
     });
 
     // Язык пользователя → ctx.t

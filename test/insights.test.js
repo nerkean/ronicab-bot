@@ -77,10 +77,11 @@ axios.get = async (url) => {
 
     calls.length = 0;
     await text(401, '📦 Мои заказы');
-    check('«Мои заказы»: строка «Готовность до»', /Готовность до:<\/b> /.test(textOf(lastTo(401))) && textOf(lastTo(401)).includes(dueRu));
+    await cb(401, `myo_${o1.id}`);
+    check('«Мои заказы» → карточка: строка «Готов до»', /Готов до:<\/b> /.test(textOf(lastTo(401, 'editMessageText'))) && textOf(lastTo(401, 'editMessageText')).includes(dueRu), textOf(lastTo(401, 'editMessageText')));
 
     // Битый file_id готового арта (чужой бот / сменился токен) не должен ронять «Мои заказы»
-    await mk({ userId: 401, status: 'completed', finalImageFileId: 'BROKEN_FILE_ID', createdAt: new Date(Date.now() - DAY) });
+    const broken = await mk({ userId: 401, status: 'completed', finalImageFileId: 'BROKEN_FILE_ID', createdAt: new Date(Date.now() - DAY) });
     const realCallApi = Telegram.prototype.callApi;
     Telegram.prototype.callApi = async function (method, payload = {}) {
         if (method === 'sendPhoto' && payload.photo === 'BROKEN_FILE_ID') {
@@ -91,11 +92,10 @@ axios.get = async (url) => {
         return realCallApi.call(this, method, payload);
     };
     calls.length = 0;
-    await text(401, '📦 Мои заказы');
+    await cb(401, `myo_a_${broken.id}`);
     Telegram.prototype.callApi = realCallApi;
-    const cards = to(401, 'sendMessage').map(textOf);
-    check('Битое фото арта — карточка текстом, остальные заказы тоже показаны',
-        cards.some(t => /Завершен/.test(t)) && cards.some(t => /Готовность до/.test(t)), cards.length);
+    check('Битое фото арта — «Мой арт» отвечает понятным текстом, бот не падает',
+        /Не получилось показать арт/.test(textOf(lastTo(401, 'sendMessage'))), textOf(lastTo(401, 'sendMessage')));
 
     // Английский клиент, оплата звёздами
     const o2 = await mk({ userId: 402, status: 'awaiting_payment' });
@@ -106,7 +106,7 @@ axios.get = async (url) => {
         successful_payment: { currency: 'XTR', total_amount: 350, invoice_payload: `payorder_${o2.id}`, telegram_payment_charge_id: 'CH', provider_payment_charge_id: '' } } });
     ord = await Order.findById(o2.id);
     const dueEn = ord.dueDate.toLocaleDateString('en-US', { day: 'numeric', month: 'long' });
-    check('Оплата звёздами — срок ставится, клиенту на его языке', ord.dueDate && textOf(lastTo(402)).includes(`by ${dueEn}`), textOf(lastTo(402)));
+    check('Оплата звёздами — срок ставится, клиенту на его языке', ord.dueDate && textOf(lastTo(402)).includes(dueEn), textOf(lastTo(402)));
 
     // Изменение срока
     calls.length = 0;
@@ -124,7 +124,7 @@ axios.get = async (url) => {
     const newDue = ord.dueDate.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
     check('Новый срок сохранён, метки напоминаний сброшены',
         Math.round((ord.dueDate - Date.now()) / DAY) === 10 && !ord.dueReminderSentAt && !ord.overdueNotifiedAt);
-    check('Клиент уведомлён о новом сроке', /изменён: <b>до /.test(textOf(lastTo(401))) && textOf(lastTo(401)).includes(newDue));
+    check('Клиент уведомлён о новом сроке', /Новый срок для заказа #\w+: <b>до /.test(textOf(lastTo(401))) && textOf(lastTo(401)).includes(newDue));
 
     // Напоминания художнице
     const { remindDueDates } = P('src/services/deadlineService');

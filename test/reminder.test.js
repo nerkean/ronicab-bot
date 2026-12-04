@@ -32,7 +32,7 @@ const H = 3600 * 1000;
     check('Напоминание ушло тому, у кого осталось 5 ч', toUser(1).length === 1);
     const msg = toUser(1)[0];
     check('Текст на языке клиента, с номером, суммой и оставшимися часами',
-        msg && /Payment reminder for order #/.test(msg.text) && msg.text.includes(soon.id.slice(-6)) && /About 5 h left/.test(msg.text) && msg.text.includes('300 UAH') && !msg.text.includes('{'), msg && msg.text);
+        msg && /Reminder about payment for order #/.test(msg.text) && msg.text.includes(soon.id.slice(-6)) && /About 5 h left/.test(msg.text) && msg.text.includes('300 UAH') && !msg.text.includes('{'), msg && msg.text);
     check('С кнопками способов оплаты и HTML', msg && msg.extra.parse_mode === 'HTML' && JSON.stringify(msg.extra.reply_markup).includes(`method_stars_${soon.id}`));
     check('Нет напоминания: до конца 20 ч, чек уже прислан, уже оплачен, срок уже истёк',
         !toUser(2).length && !toUser(3).length && !toUser(4).length && !toUser(5).length, JSON.stringify(sent.map(m => m.chat)));
@@ -60,7 +60,7 @@ const H = 3600 * 1000;
     await mk({ userId: 8, paymentDeadline: new Date(Date.now() + 0.5 * H) });
     await remindUnpaidOrders(bot);
     check('Срок 4 ч: за 3 ч не напоминаем (иначе сразу после принятия), за 30 мин — напоминаем',
-        !toUser(7).length && toUser(8).length === 1 && /примерно 1 ч/.test(toUser(8)[0].text), JSON.stringify(sent.map(m => [m.chat, m.text.slice(0, 80)])));
+        !toUser(7).length && toUser(8).length === 1 && /около 1 ч/.test(toUser(8)[0].text), JSON.stringify(sent.map(m => [m.chat, m.text.slice(0, 80)])));
 
     // Просрочка после напоминания работает как раньше
     sent.length = 0;

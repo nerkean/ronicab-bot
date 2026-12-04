@@ -104,7 +104,7 @@ const pics = [1, 2, 3, 4].map(i => { const p = path.join(tmp, `ref${i}.png`); fs
             text: document.getElementById('error-screen').innerText,
             main: Telegram.WebApp.MainButton.isVisible
         }));
-        check('Прайс не загрузился → экран ошибки, кнопка отправки скрыта', st.error === 'flex' && /Не удалось загрузить/.test(st.text) && !st.main, JSON.stringify(st));
+        check('Прайс не загрузился → экран ошибки, кнопка отправки скрыта', st.error === 'flex' && /не загрузилась/.test(st.text) && !st.main, JSON.stringify(st));
         failPrices = false;
         await page.click('#retry-btn');
         await sleep(1200);
@@ -193,6 +193,11 @@ const pics = [1, 2, 3, 4].map(i => { const p = path.join(tmp, `ref${i}.png`); fs
                 shown: getComputedStyle(document.querySelector('.portfolio-arrow.next')).display };
         });
         await page.evaluate(() => document.querySelector('.portfolio-slider').scrollIntoView({ block: 'center' }));
+        // Headless Chrome без мыши (например, в контейнере) не проходит медиазапрос (hover: hover) and (pointer: fine),
+        // а эмулировать его нельзя. Тогда показываем стрелки стилем — проверяем их логику, а не медиазапрос.
+        if (!(await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches))) {
+            await page.addStyleTag({ content: '.portfolio-arrow { display: flex !important; }' });
+        }
         st = await pf();
         check('ПК: стрелки видны, «назад» в начале выключена', st.shown === 'flex' && st.prev && !st.next, JSON.stringify(st));
         await page.click('.portfolio-arrow.next');

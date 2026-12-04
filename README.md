@@ -24,7 +24,9 @@ test/                 ← автотесты
 |---|---|
 | Любой текст, который видит клиент | `locales/ru.json`, `uk.json`, `en.json`: ключи во всех трёх должны совпадать |
 | Форму заказа / страницу отзыва / админку | `public/index.html`, `public/review.html`, `public/admin.html` |
-| Главное меню бота, /start, FAQ, «Очередь», «Мои заказы» | `src/bot/menu.js` (раскладка кнопок — `getMainMenu` в `src/bot/common.js`) |
+| Главное меню бота, /start, FAQ, «Очередь», портфолио | `src/bot/menu.js` (раскладка кнопок — `getMainMenu` в `src/bot/common.js`) |
+| «Мои заказы» (список, карточка, история) | `src/bot/myOrders.js` |
+| Калькулятор /price | `src/bot/calculator.js` |
 | Подсказки команд при вводе «/» | `src/bot/commands.js` |
 | Быстрые ответы художницы | шаблоны — в админке (Настройки), логика — `sendQuickReply` в `src/services/orderActionsService.js` |
 | Что художница может сделать с заказом (принять, оплата, скетч, арт, срок, возврат) | `src/services/orderActionsService.js` (логика) + `public/admin.html` (экран заказа) |
@@ -50,7 +52,9 @@ test/                 ← автотесты
 | `priceService.js` | Прайс и расчёт цены |
 | `settingsService.js` | Настройки из админки |
 | `chatService.js` | Анонимная переписка |
-| `deadlineService.js` | Сроки готовности и напоминания художнице |
+| `deadlineService.js` | Сроки готовности, напоминания художнице и «🖌 Работа идёт» клиентам |
+| `vacationService.js` | Режим отпуска: плашка в форме и автоответ клиентам |
+| `watermarkService.js` | Водяной знак на скетче |
 | `commissionsService.js` | «Приём закрыт» и уведомление об открытии |
 | `ratesService.js` | Автокурс USDT с Монобанка |
 | `analyticsService.js` | Статистика и выгрузка заказов в CSV |

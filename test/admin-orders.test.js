@@ -127,7 +127,7 @@ axios.get = async (url) => { fileRequests.push(url); return { data: PNG }; };
 
     res = await action(fresh.id, 'confirm_payment');
     data = await res.json();
-    check('Подтвердить оплату → в работе, срок поставлен, клиенту дата', data.order.status === 'accepted' && data.order.dueDate && /срок/i.test(textOf(lastTo(501))), textOf(lastTo(501)));
+    check('Подтвердить оплату → в работе, срок поставлен, клиенту дата', data.order.status === 'accepted' && data.order.dueDate && /готов примерно <b>до /.test(textOf(lastTo(501))), textOf(lastTo(501)));
 
     // ---------- Срок ----------
     res = await action(fresh.id, 'due_date', { days: 0 });
