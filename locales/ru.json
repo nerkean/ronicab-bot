@@ -276,5 +276,9 @@
 "calc_step_bg": "Какой фон?",
 "calc_result": "💰 <b>{uah} ₴</b> · {usdt} USDT · {stars} ⭐️\n⚡️ Срочно: {urgent} ₴",
 "btn_calc_order": "✨ Оформить такой заказ",
-"btn_calc_again": "🔁 Посчитать заново"
+"btn_calc_again": "🔁 Посчитать заново",
+"web_reviews_title": "Что говорят клиенты",
+"web_review_anon": "Клиент",
+"review_share_title": "Можно показать арт",
+"review_share_desc": "Я смогу опубликовать его в своём канале"
 }

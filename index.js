@@ -40,11 +40,11 @@ function loadEnv() {
 function validateEnv() {
     const errors = [];
     const env = process.env;
-    if (!env.BOT_TOKEN || !/^\d+:[\w-]+$/.test(env.BOT_TOKEN)) errors.push('BOT_TOKEN — токен от @BotFather вида 123456:ABC…');
-    if (!env.MONGO_URI || !/^mongodb(\+srv)?:\/\//.test(env.MONGO_URI)) errors.push('MONGO_URI — строка подключения mongodb:// или mongodb+srv://');
-    if (!env.ADMIN_ID || !/^\d+$/.test(env.ADMIN_ID)) errors.push('ADMIN_ID — числовой Telegram ID художницы');
-    if (!env.WEBAPP_URL || !/^https:\/\//.test(env.WEBAPP_URL)) errors.push('WEBAPP_URL — адрес Mini App, обязательно https://');
-    if (env.PORT && !/^\d+$/.test(env.PORT)) errors.push('PORT — число');
+    if (!env.BOT_TOKEN || !/^\d+:[\w-]+$/.test(env.BOT_TOKEN)) errors.push('BOT_TOKEN - токен от @BotFather вида 123456:ABC…');
+    if (!env.MONGO_URI || !/^mongodb(\+srv)?:\/\//.test(env.MONGO_URI)) errors.push('MONGO_URI - строка подключения mongodb:// или mongodb+srv://');
+    if (!env.ADMIN_ID || !/^\d+$/.test(env.ADMIN_ID)) errors.push('ADMIN_ID - числовой Telegram ID художницы');
+    if (!env.WEBAPP_URL || !/^https:\/\//.test(env.WEBAPP_URL)) errors.push('WEBAPP_URL - адрес Mini App, обязательно https://');
+    if (env.PORT && !/^\d+$/.test(env.PORT)) errors.push('PORT - число');
 
     if (errors.length) {
         console.error(`❌ Не хватает или неверно заданы переменные окружения (${IS_DEV ? '.env.dev' : '.env'}):\n` +
@@ -58,7 +58,7 @@ function validateEnv() {
         SIGHTENGINE_SECRET: 'референсы не проверяются NSFW-фильтром'
     };
     for (const [key, effect] of Object.entries(optional)) {
-        if (!env[key]) console.warn(`⚠️  ${key} не задан — ${effect}`);
+        if (!env[key]) console.warn(`⚠️  ${key} не задан - ${effect}`);
     }
 }
 

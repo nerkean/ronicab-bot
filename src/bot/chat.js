@@ -61,7 +61,7 @@ async function relayFromAdmin(ctx) {
         return ctx.reply('ℹ️ Чтобы написать клиенту, ответьте свайпом на его сообщение или нажмите «💬 Написать клиенту» / «↩️ Ответить».');
     }
     if (!CHAT_STATUSES.includes(order.status)) {
-        return ctx.reply(`⚠️ Заказ #${shortId(order)} уже закрыт (${escapeHtml(order.status)}) — сообщение не отправлено.`);
+        return ctx.reply(`⚠️ Заказ #${shortId(order)} уже закрыт (${escapeHtml(order.status)}) - сообщение не отправлено.`);
     }
     if (!messageKind(msg)) return ctx.reply('⚠️ Такой тип сообщения не пересылается. Отправьте текст, фото, файл, голосовое или видео.');
 
@@ -123,10 +123,10 @@ module.exports = function register(bot) {
         await ctx.reply(ctx.t(paid ? 'sketch_fix_paid' : 'sketch_fix_ask'));
 
         const counter = paid
-            ? `⚠️ Бесплатные правки исчерпаны: это ${order.sketchRevisions}-я (бесплатных ${free}) — обсудите доплату`
+            ? `⚠️ Бесплатные правки исчерпаны: это ${order.sketchRevisions}-я (бесплатных ${free}) - обсудите доплату`
             : `Правка ${order.sketchRevisions} из ${free} бесплатных`;
         await sendAdminOrderMessage(bot.telegram, order,
-            `✏️ <b>Клиент просит правки скетча</b> · #${shortId(order)} · ${escapeHtml(order.username)}\n${counter}\nОписание придёт следующим сообщением. Новый скетч — кнопкой «✏️ Отправить скетч».`);
+            `✏️ <b>Клиент просит правки скетча</b> · #${shortId(order)} · ${escapeHtml(order.username)}\n${counter}\nОписание придёт следующим сообщением. Новый скетч - кнопкой «✏️ Отправить скетч».`);
     });
 
     // ==========================================

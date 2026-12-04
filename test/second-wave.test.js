@@ -157,7 +157,7 @@ const textOf = (c) => c ? (c.payload.text || c.payload.caption || '') : '';
     const saved = await Order.findOne({ userId: 804 });
     const note = to(ADMIN, 'sendMessage').map(textOf).find(t => t.includes('Новый заказ'));
     check('Дата через 3 дня: заказ принят, дата сохранена', r.status === 200 && saved?.neededBy === soon, `status=${r.status} ${saved?.neededBy}`);
-    check('Художнице: «Нужно к …» и предупреждение, что раньше обычного срока', /📅 Нужно к <b>/.test(note) && /⚠️ это через 3 дн\., обычный срок — 7/.test(note), note);
+    check('Художнице: «Нужно к …» и предупреждение, что раньше обычного срока', /📅 Нужно к <b>/.test(note) && /⚠️ это через 3 дн\., обычный срок - 7/.test(note), note);
     r = await order(805);
     check('Без даты — как раньше', r.status === 200 && (await Order.findOne({ userId: 805 })).neededBy === null);
     const view = await (await adminPost('/api/admin/order', { orderId: saved.id })).json();

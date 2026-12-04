@@ -46,6 +46,11 @@ const orderSchema = new mongoose.Schema({
     finalImageFileId: { type: String, default: null },
     rating: { type: Number, default: 0 },
     reviewText: { type: String, default: '' },
+    // Клиент скрыл имя в отзыве. null — отзыв оставлен до того, как это стали сохранять (в галерее имя не показываем)
+    reviewAnonymous: { type: Boolean, default: null },
+    // Клиент разрешил показать готовый арт (галочка в отзыве) и когда художница опубликовала его в канале
+    artShareAllowed: { type: Boolean, default: false },
+    artPublishedAt: { type: Date, default: null },
     tipAmount: { type: Number, default: 0 },
     createdAt: { type: Date, default: Date.now }
 });

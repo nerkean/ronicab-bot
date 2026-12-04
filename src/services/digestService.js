@@ -43,8 +43,8 @@ async function buildDigest(now = new Date()) {
 
     const lines = ['☀️ <b>Доброе утро! Сводка на сегодня</b>', ''];
     const todo = [];
-    if (pending.length) todo.push(`🆕 Новых заявок: <b>${pending.length}</b> — ${list(pending, o => who(o) + (o.isUrgent ? ' 🚨' : ''))}`);
-    if (receipts.length) todo.push(`💸 Чеков ждут проверки: <b>${receipts.length}</b> — ${list(receipts)}`);
+    if (pending.length) todo.push(`🆕 Новых заявок: <b>${pending.length}</b> - ${list(pending, o => who(o) + (o.isUrgent ? ' 🚨' : ''))}`);
+    if (receipts.length) todo.push(`💸 Чеков ждут проверки: <b>${receipts.length}</b> - ${list(receipts)}`);
     if (overdue.length) todo.push(`🔥 Срок прошёл: ${list(overdue, o => `${who(o)} (до ${fmtDate(o.dueDate)})`)}`);
     if (soon.length) todo.push(`⏰ Скоро срок: ${list(soon, o => `${who(o)} (до ${fmtDate(o.dueDate)})`)}`);
     if (fixes.length) todo.push(`✏️ Ждут правок скетча: ${list(fixes)}`);

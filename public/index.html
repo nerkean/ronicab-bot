@@ -126,6 +126,13 @@
         .hint { font-size: 13px; color: var(--muted); font-weight: 600; text-align: right; }
 
         /* ПОРТФОЛИО: крупная лента со свайпом */
+        [hidden] { display: none !important; }
+        .reviews-slider { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 20px; padding: 0 20px 10px; margin: 0 -20px; scrollbar-width: none; }
+        .reviews-slider::-webkit-scrollbar { display: none; }
+        .review-card { flex: 0 0 78%; scroll-snap-align: start; background: var(--card-bg); border: 1px solid var(--border); border-radius: 20px; padding: 14px 16px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px; }
+        .review-card .review-stars { letter-spacing: 1px; font-size: 13px; }
+        .review-card .review-text { font-size: 14px; line-height: 1.45; color: var(--text); display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+        .review-card .review-name { margin-top: auto; font-size: 12px; font-weight: 700; color: var(--muted); }
         .portfolio-slider { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 20px; padding: 0 20px 10px; margin: 0 -20px; scrollbar-width: none; }
         .portfolio-slider::-webkit-scrollbar { display: none; }
         /* На компьютере: стрелки по бокам и перетаскивание мышью (колесом горизонтальную ленту не пролистать) */
@@ -415,6 +422,12 @@
         </div>
     </div>
 
+    <!-- ОТЗЫВЫ (из /api/reviews; нет отзывов — блок скрыт). Текст вставляется как текст, не HTML -->
+    <div class="form-group fade-in-up delay-1" id="reviews-block" hidden>
+        <div class="section-title"><h2 class="main-label" data-i18n="web_reviews_title">Что говорят клиенты</h2><span class="hint" data-i18n="web_portfolio_hint">листайте →</span></div>
+        <div class="reviews-slider" id="reviews-slider"></div>
+    </div>
+
     <div class="form-group fade-in-up delay-2" style="margin-bottom: 18px;">
         <h2 class="form-title" data-i18n="web_title">Заказ</h2>
         <p class="form-sub" data-i18n="web_subtitle">Выберите детали - цена посчитается сразу</p>
@@ -699,9 +712,42 @@
             }
             await langReady;
             applyTranslations(); // проценты срочности зависят от прайса
+            loadReviews(); // не обязательно: без отзывов форма работает как обычно
             await restoreDraft();
             showScreen('form');
             applyRepeatOptions(); // после showScreen: черновик сохраняется только на экране формы
+        }
+
+        // Галерея отзывов. Ошибка загрузки не мешает форме — блок просто остаётся скрытым
+        let REVIEWS = [];
+        async function loadReviews() {
+            try {
+                const res = await fetch('/api/reviews');
+                if (!res.ok) return;
+                REVIEWS = (await res.json()).reviews || [];
+                renderReviews();
+            } catch { /* без отзывов */ }
+        }
+        function renderReviews() {
+            const block = document.getElementById('reviews-block');
+            const slider = document.getElementById('reviews-slider');
+            block.hidden = !REVIEWS.length;
+            slider.replaceChildren(...REVIEWS.map(r => {
+                const card = document.createElement('div');
+                card.className = 'review-card';
+                const stars = document.createElement('div');
+                stars.className = 'review-stars';
+                stars.textContent = '⭐️'.repeat(r.rating);
+                stars.setAttribute('aria-label', `${r.rating}/5`);
+                const text = document.createElement('div');
+                text.className = 'review-text';
+                text.textContent = `«${r.text}»`;
+                const name = document.createElement('div');
+                name.className = 'review-name';
+                name.textContent = r.name || t('web_review_anon', {}, 'Клиент');
+                card.append(stars, text, name);
+                return card;
+            }));
         }
 
         // «Повторить заказ» из бота: index.html?repeat=1&format=…&color=…&characters=…&background=…
@@ -787,6 +833,7 @@
             renderOptionPrices();
             renderVacation();
             updateNeededBy();
+            if (REVIEWS.length) renderReviews();
         }
 
         // «Нужно к дате»: от завтра до года вперёд. Раньше обычного срока (work_days) — подсказка про срочный заказ

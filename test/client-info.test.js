@@ -155,7 +155,7 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
     check('В 10:00 — приходит', await sendDailyDigest(bot, morning));
     const digest = textOf(lastTo(ADMIN));
     check('Сводка: новые заявки (со срочной), чеки, просрочка, скоро срок, правки, итоги',
-        /Новых заявок: <b>1<\/b> — #\w{6} @new_one 🚨/.test(digest) && /Чеков ждут проверки: <b>1<\/b> — #\w{6} @paid_check/.test(digest) &&
+        /Новых заявок: <b>1<\/b> - #\w{6} @new_one 🚨/.test(digest) && /Чеков ждут проверки: <b>1<\/b> - #\w{6} @paid_check/.test(digest) &&
         /Срок прошёл: #\w{6} @late/.test(digest) && /Скоро срок: #\w{6} @soon/.test(digest) && /Ждут правок скетча: #\w{6} @soon/.test(digest) &&
         /В работе: 2 · 🟣 ждут оплату: 1 · 🟠 в листе ожидания: 1/.test(digest), digest);
     check('Сводка с кнопкой «Открыть админку»', kbOf(lastTo(ADMIN)).includes('admin.html'));

@@ -137,6 +137,26 @@ module.exports = function createServer(bot) {
         res.status(dbOk ? 200 : 503).json({ status: dbOk ? 'ok' : 'db_unavailable', uptime: Math.round(process.uptime()) });
     });
 
+    // Отзывы для формы заказа (галерея «Что говорят клиенты»): свежие с оценкой от 4 и текстом.
+    // Имя — только если клиент сам не скрыл его (у старых отзывов это неизвестно — имя не показываем)
+    const REVIEWS_IN_FORM = 6;
+    app.get('/api/reviews', async (req, res) => {
+        try {
+            res.set('Cache-Control', 'public, max-age=300');
+            const orders = await Order.find({ status: 'completed', rating: { $gte: 4 }, reviewText: { $nin: ['', null] } })
+                .sort({ createdAt: -1 }).limit(REVIEWS_IN_FORM).select('rating reviewText reviewAnonymous username format').lean();
+            res.json({ reviews: orders.map(o => ({
+                rating: o.rating,
+                text: o.reviewText.length > 280 ? o.reviewText.slice(0, 279) + '…' : o.reviewText,
+                name: o.reviewAnonymous === false && o.username ? o.username : null,
+                format: o.format || null
+            })) });
+        } catch (error) {
+            reportError('API /api/reviews', error);
+            res.status(500).json({ reviews: [] });
+        }
+    });
+
     // Ошибки JavaScript со страниц Mini App (public/error-report.js) → алерт художнице.
     // Только с подписанным initData (иначе любой мог бы слать художнице «алерты»), свой лимит в час,
     // чтобы ошибки страниц не вытеснили алерты о сбоях самого бота.
@@ -226,7 +246,7 @@ module.exports = function createServer(bot) {
         const human = date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
         const daysLeft = Math.round((date - Date.parse(kyivNow().date)) / 864e5);
         const workDays = await getSetting('work_days');
-        return `📅 Нужно к <b>${human}</b>` + (daysLeft < workDays ? ` · ⚠️ это через ${daysLeft} дн., обычный срок — ${workDays}` : '');
+        return `📅 Нужно к <b>${human}</b>` + (daysLeft < workDays ? ` · ⚠️ это через ${daysLeft} дн., обычный срок - ${workDays}` : '');
     }
 
     // Уведомление админу о новом заказе. Возвращает file_id референсов (пустой массив, если их нет).
@@ -245,7 +265,7 @@ module.exports = function createServer(bot) {
             order.neededBy ? await neededByLine(order) : '',
             doneBefore ? `💜 Постоянный клиент: уже ${doneBefore} ${doneBefore === 1 ? 'заказ' : 'заказа(ов)'}` : '',
             note,
-            referenceUnchecked ? '⚠️ <i>Референс не проверен NSFW-фильтром (сервис недоступен) — открывай осторожно</i>' : ''
+            referenceUnchecked ? '⚠️ <i>Референс не проверен NSFW-фильтром (сервис недоступен) - открывай осторожно</i>' : ''
         ]);
         return fileIds;
     }
@@ -436,7 +456,7 @@ module.exports = function createServer(bot) {
             // Атомарно: отзыв сохраняется только если его ещё не было (защита от двойной отправки)
             const updated = await Order.findOneAndUpdate(
                 { _id: order._id, rating: { $in: [0, null] } },
-                { rating, reviewText: text },
+                { rating, reviewText: text, reviewAnonymous: isAnonymous === true, artShareAllowed: req.body.shareArt === true && !!order.finalImageFileId },
                 { returnDocument: 'after' }
             );
             if (!updated) return res.status(400).send('Вы уже оставили отзыв!');
@@ -475,8 +495,14 @@ ${tipSection}
                 });
             } catch (sendError) {
                 // Пост не ушёл — снимаем оценку, иначе клиент не сможет отправить отзыв повторно
-                await Order.updateOne({ _id: order._id, rating }, { rating: 0, reviewText: '' });
+                await Order.updateOne({ _id: order._id, rating }, { rating: 0, reviewText: '', reviewAnonymous: null, artShareAllowed: false });
                 throw sendError;
+            }
+
+            // Клиент разрешил показать арт — художнице сигнал, публикация кнопкой в админке
+            if (updated.artShareAllowed) {
+                await notifyAdminAboutOrderEvent(bot.telegram, updated, '🖼 <b>Клиент разрешил показать арт</b>',
+                    ['Опубликовать в канале - кнопкой в админке.']).catch(e => reportError('Уведомление «можно показать арт»', e));
             }
 
             res.status(200).send('OK');
@@ -741,6 +767,7 @@ ${tipSection}
         reject_payment: (o) => actions.rejectPayment(bot, o),
         due_date: (o, body) => actions.changeDueDate(bot, o, body.days),
         refund: (o) => actions.refundStars(bot, o),
+        publish_art: (o) => actions.publishArt(bot, o),
         chat: (o) => actions.openAdminChat(bot, o, CHAT_STATUSES)
     };
     app.post('/api/admin/order/action', checkAdmin, async (req, res) => {

@@ -276,5 +276,9 @@
 "calc_step_bg": "Which background?",
 "calc_result": "💰 <b>{uah} ₴</b> · {usdt} USDT · {stars} ⭐️\n⚡️ Urgent: {urgent} ₴",
 "btn_calc_order": "✨ Order this",
-"btn_calc_again": "🔁 Start over"
+"btn_calc_again": "🔁 Start over",
+"web_reviews_title": "What clients say",
+"web_review_anon": "Client",
+"review_share_title": "You can show the art",
+"review_share_desc": "I may post it on my channel"
 }

@@ -47,7 +47,7 @@ async function remindDueDates(bot) {
         const order = await Order.findOneAndUpdate({ _id: candidate._id, overdueNotifiedAt: null }, { overdueNotifiedAt: new Date() });
         if (!order) continue;
         await notifyAdminAboutOrderEvent(bot.telegram, order, '⚠️ <b>Срок прошёл</b>',
-            [`Обещано было до ${fmtAdmin(order.dueDate)}. Если нужно больше времени — измените срок в админке, клиент получит уведомление.`]);
+            [`Обещано было до ${fmtAdmin(order.dueDate)}. Если нужно больше времени - измените срок в админке, клиент получит уведомление.`]);
     }
 }
 

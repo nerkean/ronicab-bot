@@ -48,7 +48,7 @@ function runIndex(env) {
     check('Пустое окружение: бот не стартует и перечисляет, чего не хватает',
         r.code === 1 && /BOT_TOKEN/.test(r.out) && /MONGO_URI/.test(r.out) && /ADMIN_ID/.test(r.out) && /WEBAPP_URL/.test(r.out), r.out);
     r = runIndex({ BOT_TOKEN: '1:a', MONGO_URI: 'mongodb://x', ADMIN_ID: '1', WEBAPP_URL: 'http://insecure.test' });
-    check('WEBAPP_URL без https — понятная ошибка', r.code === 1 && /WEBAPP_URL/.test(r.out) && !/BOT_TOKEN —/.test(r.out), r.out);
+    check('WEBAPP_URL без https — понятная ошибка', r.code === 1 && /WEBAPP_URL/.test(r.out) && !/BOT_TOKEN -/.test(r.out), r.out);
     r = runIndex({ BOT_TOKEN: '1:a', MONGO_URI: 'mongodb://x', ADMIN_ID: 'ronicab', WEBAPP_URL: 'https://ok.test' });
     check('ADMIN_ID не числом — понятная ошибка', r.code === 1 && /ADMIN_ID/.test(r.out), r.out);
 
