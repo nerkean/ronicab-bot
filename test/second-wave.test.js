@@ -236,6 +236,30 @@ const textOf = (c) => c ? (c.payload.text || c.payload.caption || '') : '';
         st = await page.evaluate(() => document.getElementById('needed-by-warn').textContent);
         check('Включили «Срочный» — подсказка пропала', st === '', st);
         check('Форма без ошибок в консоли', problems.length === 0, problems.join(' | '));
+
+        // Кнопка Telegram с суммой: на телефоне клиент Telegram может рисовать её с опозданием на одно событие.
+        // Последнее событие, ушедшее в Telegram, должно нести сумму ТЕКУЩЕГО выбора
+        await setSetting('vacation_until', '');
+        const phone = await browser.newPage();
+        await phone.evaluateOnNewDocument(() => {
+            window.__btn = [];
+            window.TelegramWebviewProxy = { postEvent: (type, data) => { if (type === 'web_app_setup_main_button') window.__btn.push(JSON.parse(data)); } };
+        });
+        await phone.goto(base + '/index.html' + tgHash({ id: 991, first_name: 'P', language_code: 'ru' }), { waitUntil: 'load' });
+        await sleep(2000);
+        const afterClick = async (value) => {
+            const before = await phone.evaluate(() => window.__btn.length);
+            await phone.click(`.card-option[data-value="${value}"]`);
+            await sleep(400);
+            return phone.evaluate((from) => ({ sent: window.__btn.slice(from), receipt: document.getElementById('price-uah').textContent }), before);
+        };
+        for (const value of ['Half body', 'Avatar', 'Full body']) {
+            const { sent, receipt } = await afterClick(value);
+            const last = sent.at(-1);
+            check(`Кнопка Telegram после «${value}»: два события, оба и последнее — с суммой ${receipt} UAH`,
+                sent.length === 2 && sent.every(e => e.text === `Отправить заявку • ${receipt} UAH`) && last.is_visible && sent[0].color !== last.color,
+                JSON.stringify(sent));
+        }
         await browser.close();
     }
 

@@ -1062,18 +1062,27 @@
 
             document.getElementById('price-container').classList.toggle('urgent', isUrgent);
 
-            // Кнопку Telegram трогаем только на экране формы: при отправке и на экране успеха у неё свои тексты
-            const isDark = document.body.classList.contains('dark-theme');
-            tg.MainButton.color = isDark ? '#B79CF0' : '#9B7BD8';
-            tg.MainButton.textColor = isDark ? '#120E1A' : '#FFFFFF';
             updateSticky(finalUah, finalUsdt, finalStars);
+            // Кнопку Telegram трогаем только на экране формы: при отправке и на экране успеха у неё свои тексты
             if (screenState !== 'form') return;
-            if (commissionsOpen) {
-                tg.MainButton.setText(`${t('web_submit', {}, 'Отправить заявку')} • ${finalUah} UAH`);
-            } else {
-                tg.MainButton.setText(t('web_notify_btn', {}, '🔔 Уведомить меня'));
-            }
-            if (!tg.MainButton.isVisible) tg.MainButton.show();
+            syncMainButton(commissionsOpen
+                ? `${t('web_submit', {}, 'Отправить заявку')} • ${finalUah} UAH`
+                : t('web_notify_btn', {}, '🔔 Уведомить меня'));
+        }
+
+        // Кнопка Telegram с суммой. Приложение Telegram на телефоне может рисовать кнопку с опозданием на одно
+        // обновление: выбрали «По пояс» — сумма не сменилась, выбрали «Аватарку» — показалась цена «По пояс».
+        // Поэтому всё ставим одним вызовом, а через мгновение досылаем ещё одно обновление с тем же текстом.
+        // Оно отличается только незаметным оттенком цвета: одинаковые состояния telegram-web-app.js не отправляет.
+        let mainButtonTimer = null;
+        function syncMainButton(text) {
+            const isDark = document.body.classList.contains('dark-theme');
+            const color = isDark ? '#B79CF0' : '#9B7BD8';
+            tg.MainButton.setParams({ text, color, text_color: isDark ? '#120E1A' : '#FFFFFF', is_visible: true });
+            clearTimeout(mainButtonTimer);
+            mainButtonTimer = setTimeout(() => {
+                if (screenState === 'form') tg.MainButton.setParams({ color: isDark ? '#B79CF1' : '#9B7BD9' });
+            }, 150);
         }
 
         tg.MainButton.onClick(() => {
