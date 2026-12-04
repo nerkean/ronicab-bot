@@ -55,10 +55,16 @@ const tgHash = (user) => '#tgWebAppData=' + encodeURIComponent(initData(user)) +
     await Order.create({ userId: 501, username: '@o', format: 'Avatar', color: 'Sketch', status: 'expired', priceUah: 250, description: '<b>x</b>' });
     calls.length = 0;
     await msg(ua, '📦 Мої замовлення');
-    const card = sentTo(501).at(-1)?.payload.text || '';
-    check('«Мої замовлення»: подписи, валюта и статус на украинском, ТЗ экранировано',
-        /Ціна:<\/b> 250 грн/.test(card) && /Не сплачено вчасно/.test(card) && card.includes('&lt;b&gt;x') && !/Price|Цена/.test(card), card);
+    const expired = await Order.findOne({ userId: 501 });
+    await cb(ua, `myo_${expired.id}`);
+    const card = calls.filter(c => c.method === 'editMessageText').at(-1)?.payload.text || '';
+    await cb(ua, `myo_d_${expired.id}`);
+    const desc = calls.filter(c => c.method === 'editMessageText').at(-1)?.payload.text || '';
+    check('«Мої замовлення»: статус, опції й дата українською, ТЗ екрановано',
+        /Не сплачено вчасно/.test(card) && /Аватарка · Скетч/.test(card) && /замовлення від/.test(card) && /250 ₴/.test(card) && !/Price|Цена|заказ от/.test(card) && desc.includes('&lt;b&gt;x'), card + ' | ' + desc);
 
+    // Антиспам бота: больше 5 апдейтов за 3 с отбрасываются — выше их уже много
+    await new Promise(r => setTimeout(r, 3100));
     calls.length = 0;
     await msg(ua, '🌍 Мова');
     const picker = sentTo(501).at(-1);

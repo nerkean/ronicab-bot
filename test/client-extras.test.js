@@ -123,11 +123,13 @@ const buttons = (c) => (c?.payload.reply_markup?.inline_keyboard || []).flat();
     // ---------- «Заказать ещё такой» ----------
     calls.length = 0;
     await text(801, '📦 Мои заказы');
-    const card = to(801).find(c => textOf(c).includes(old1.id.slice(-6)));
+    await cb(801, `myo_${old1.id}`);
+    const card = to(801, 'editMessageText').at(-1);
     const repeat = buttons(card).find(b => b.web_app?.url.includes('repeat=1'));
     check('Завершённый заказ: кнопка «Заказать ещё такой» с опциями прошлого заказа',
         repeat && /Заказать ещё такой/.test(repeat.text) && repeat.web_app.url === 'https://example.test/index.html?repeat=1&format=Half+body&color=Full+Render&characters=2&background=Simple', repeat?.web_app.url);
-    const activeCard = to(801).find(c => textOf(c).includes(current.id.slice(-6)));
+    await cb(801, `myo_${current.id}`);
+    const activeCard = to(801, 'editMessageText').at(-1);
     check('У заказа в работе такой кнопки нет', !kbOf(activeCard).includes('repeat=1'));
 
     // ---------- Браузер ----------

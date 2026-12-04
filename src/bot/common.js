@@ -58,11 +58,13 @@ async function editMessageSafe(ctx, appendHtml) {
 }
 
 function getMainMenu(ctx) {
+    // «Сделать заказ» — обычная кнопка: бот отвечает инлайн-кнопкой формы. Web App прямо в нижней клавиатуре
+    // не используем: так форма гарантированно получает подписанный initData, без которого заказ не примется
     return Markup.keyboard([
-        [ctx.t('btn_portfolio'), ctx.t('btn_orders')],
-        [ctx.t('btn_queue'), ctx.t('btn_help')],
-        [ctx.t('btn_socials'), ctx.t('btn_donate')],
-        [ctx.t('btn_lang')]
+        [ctx.t('btn_order')],
+        [ctx.t('btn_orders'), ctx.t('btn_queue')],
+        [ctx.t('btn_portfolio'), ctx.t('btn_help')],
+        [ctx.t('btn_socials'), ctx.t('btn_donate'), ctx.t('btn_lang')]
     ]).resize();
 }
 

@@ -77,10 +77,11 @@ axios.get = async (url) => {
 
     calls.length = 0;
     await text(401, '📦 Мои заказы');
-    check('«Мои заказы»: строка «Готовность до»', /Готов до:<\/b> /.test(textOf(lastTo(401))) && textOf(lastTo(401)).includes(dueRu));
+    await cb(401, `myo_${o1.id}`);
+    check('«Мои заказы» → карточка: строка «Готов до»', /Готов до:<\/b> /.test(textOf(lastTo(401, 'editMessageText'))) && textOf(lastTo(401, 'editMessageText')).includes(dueRu), textOf(lastTo(401, 'editMessageText')));
 
     // Битый file_id готового арта (чужой бот / сменился токен) не должен ронять «Мои заказы»
-    await mk({ userId: 401, status: 'completed', finalImageFileId: 'BROKEN_FILE_ID', createdAt: new Date(Date.now() - DAY) });
+    const broken = await mk({ userId: 401, status: 'completed', finalImageFileId: 'BROKEN_FILE_ID', createdAt: new Date(Date.now() - DAY) });
     const realCallApi = Telegram.prototype.callApi;
     Telegram.prototype.callApi = async function (method, payload = {}) {
         if (method === 'sendPhoto' && payload.photo === 'BROKEN_FILE_ID') {
@@ -91,11 +92,10 @@ axios.get = async (url) => {
         return realCallApi.call(this, method, payload);
     };
     calls.length = 0;
-    await text(401, '📦 Мои заказы');
+    await cb(401, `myo_a_${broken.id}`);
     Telegram.prototype.callApi = realCallApi;
-    const cards = to(401, 'sendMessage').map(textOf);
-    check('Битое фото арта — карточка текстом, остальные заказы тоже показаны',
-        cards.some(t => /✨ Готов/.test(t)) && cards.some(t => /Готов до/.test(t)), cards.length);
+    check('Битое фото арта — «Мой арт» отвечает понятным текстом, бот не падает',
+        /Не получилось показать арт/.test(textOf(lastTo(401, 'sendMessage'))), textOf(lastTo(401, 'sendMessage')));
 
     // Английский клиент, оплата звёздами
     const o2 = await mk({ userId: 402, status: 'awaiting_payment' });

@@ -4,11 +4,9 @@ const Order = require('../models/Order');
 const User = require('../models/User');
 const { LANGS, LANG_NAMES, makeT, allTranslations, escapeHtml } = require('../i18n');
 const { isCommissionsOpen } = require('../services/commissionsService');
-const { countActiveOrders, waitlistPosition } = require('../services/queueService');
+const { countActiveOrders } = require('../services/queueService');
 const { getSettings, getSetting } = require('../services/settingsService');
 const { getPublicPrices } = require('../services/priceService');
-const { CHAT_STATUSES } = require('../services/chatService');
-const { formatDueDate } = require('../services/deadlineService');
 const { PORTFOLIO, MAX_DONATE_STARS, getMainMenu } = require('./common');
 
 module.exports = function register(bot) {
@@ -75,10 +73,38 @@ module.exports = function register(bot) {
         await ctx.reply(ctx.t('lang_changed'), getMainMenu(ctx));
     });
 
-    const helpHandler = async (ctx) => {
-        const s = await getSettings();
-        await ctx.reply(ctx.t('help_text', { slots: s.max_slots, hours: s.payment_timeout_hours, revisions: s.free_revisions }), { parse_mode: 'HTML' });
+    // FAQ: темы кнопками, ответ открывается в том же сообщении, «← Все вопросы» — обратно
+    const FAQ_TOPICS = [1, 2, 3, 4, 5, 6];
+    const faqMenu = (t) => ({ text: t('faq_intro'), keyboard: FAQ_TOPICS.map(n => [Markup.button.callback(t(`faq_q${n}`), `faq_${n}`)]) });
+    const showInPlace = async (ctx, text, keyboard) => {
+        const extra = { parse_mode: 'HTML', ...Markup.inlineKeyboard(keyboard) };
+        if (ctx.callbackQuery) {
+            ctx.answerCbQuery().catch(() => {});
+            try { return await ctx.editMessageText(text, extra); } catch (e) {
+                if (/message is not modified/.test(e.description || e.message || '')) return;
+            }
+        }
+        return ctx.reply(text, extra);
     };
+    const helpHandler = (ctx) => {
+        const { text, keyboard } = faqMenu(ctx.t);
+        return showInPlace(ctx, text, keyboard);
+    };
+    bot.action('faq_menu', helpHandler);
+    bot.action(/^faq_([1-6])$/, async (ctx) => {
+        const n = Number(ctx.match[1]);
+        const s = await getSettings();
+        const answer = ctx.t(`faq_a${n}`, { slots: s.max_slots, hours: s.payment_timeout_hours, revisions: s.free_revisions, days: s.work_days });
+        const keyboard = [];
+        if (n === 1) keyboard.push([Markup.button.webApp(ctx.t('btn_open_form'), `${process.env.WEBAPP_URL}/index.html`)]);
+        if (n === 4) keyboard.push([Markup.button.callback(ctx.t('btn_calc'), 'calc_')]);
+        keyboard.push([Markup.button.callback(ctx.t('btn_faq_back'), 'faq_menu')]);
+        return showInPlace(ctx, `<b>${ctx.t(`faq_q${n}`)}</b>\n\n${answer}`, keyboard);
+    });
+
+    // «✨ Сделать заказ» из нижнего меню → инлайн-кнопка формы
+    const orderFormHandler = (ctx) => ctx.reply(ctx.t('order_open'),
+        Markup.inlineKeyboard([[Markup.button.webApp(ctx.t('btn_open_form'), `${process.env.WEBAPP_URL}/index.html`)]]));
 
     const socialsHandler = async (ctx) => {
         const s = await getSettings();
@@ -121,35 +147,35 @@ module.exports = function register(bot) {
                 ? { type: 'photo', media: item.url, caption, parse_mode: 'HTML' }
                 : { type: 'photo', media: item.url }
         )));
+        // Под альбомом Telegram не даёт кнопок — следом короткое сообщение с действиями
+        const s = await getSettings();
+        const keyboard = [
+            [Markup.button.webApp(ctx.t('btn_order'), `${process.env.WEBAPP_URL}/index.html`)],
+            [Markup.button.callback(ctx.t('btn_calc'), 'calc_')]
+        ];
+        if (s.social_telegram || s.social_instagram) keyboard.push([Markup.button.callback(ctx.t('btn_socials'), 'menu_socials')]);
+        await ctx.reply(ctx.t('portfolio_cta'), Markup.inlineKeyboard(keyboard));
     };
 
     // Свободные места, лист ожидания и примерный срок — то же, что форма показывает в плашке очереди
     const queueHandler = async (ctx) => {
-        const formButton = Markup.inlineKeyboard([[Markup.button.webApp(ctx.t('btn_order'), `${process.env.WEBAPP_URL}/index.html`)]]);
+        const formButton = Markup.inlineKeyboard([
+            [Markup.button.webApp(ctx.t('btn_order'), `${process.env.WEBAPP_URL}/index.html`)],
+            [Markup.button.callback(ctx.t('btn_calc'), 'calc_')]
+        ]);
         if (!await isCommissionsOpen()) return ctx.reply(ctx.t('queue_closed'), { parse_mode: 'HTML', ...formButton });
 
         const [s, active, waitlist] = await Promise.all([
             getSettings(), countActiveOrders(), Order.countDocuments({ status: 'waitlist' })
         ]);
         const free = Math.max(s.max_slots - active, 0);
-        const text = ctx.t('queue_status', { free, max: s.max_slots, waitlist, days: s.work_days }) +
+        // Наглядно: 🟣 занято, 🟢 свободно (до 10 мест; больше — только цифрами)
+        const taken = Math.min(active, s.max_slots);
+        const dots = s.max_slots <= 10 ? `${'🟣'.repeat(taken)}${'🟢'.repeat(free)}  <i>${ctx.t('queue_legend')}</i>` : '';
+        const text = ctx.t('queue_status', { free, max: s.max_slots, waitlist, days: s.work_days, dots }).replace('\n\n\n', '\n\n') +
             '\n\n' + ctx.t(free > 0 ? 'queue_hint_free' : 'queue_hint_full');
         await ctx.reply(text, { parse_mode: 'HTML', ...formButton });
     };
-
-    const REPEATABLE_STATUSES = ['completed', 'declined', 'cancelled_by_client', 'expired', 'refunded'];
-
-    // «Что дальше» по заказу — одна строка, чтобы клиенту не нужно было спрашивать художницу
-    async function nextStepText(t, order) {
-        switch (order.status) {
-            case 'pending': return t('next_pending');
-            case 'waitlist': return t('next_waitlist', { pos: await waitlistPosition(order) });
-            case 'awaiting_payment': return t(order.receiptSentAt ? 'next_awaiting_receipt' : 'next_awaiting_payment');
-            case 'accepted': return t({ sent: 'next_sketch_sent', revision_requested: 'next_sketch_fix', approved: 'next_sketch_ok' }[order.sketchStatus] || 'next_accepted');
-            case 'completed': return order.rating > 0 ? null : t('next_completed');
-            default: return null;
-        }
-    }
 
     const donateHandler = (ctx) => {
         return ctx.reply(ctx.t('donate_text'), Markup.inlineKeyboard([
@@ -159,72 +185,6 @@ module.exports = function register(bot) {
         ]));
     };
 
-    const ordersHandler = async (ctx) => {
-        const orders = await Order.find({ userId: ctx.from.id }).select('-imageBase64').sort({ createdAt: -1 }).limit(10);
-        if (orders.length === 0) return ctx.reply(ctx.t('no_orders'));
-
-        const t = ctx.t;
-        for (const order of orders) {
-            const statusKey = `status_${order.status}`;
-            const statusText = ctx.t(statusKey) !== statusKey ? ctx.t(statusKey) : order.status;
-
-            const keyboard = [];
-            if (CHAT_STATUSES.includes(order.status)) {
-                keyboard.push([Markup.button.callback(t('btn_chat'), `chat_open_${order._id}`)]);
-            }
-            if (order.status === 'awaiting_payment' && !order.receiptSentAt) {
-                keyboard.unshift([Markup.button.callback(t('btn_pay'), `pay_${order._id}`)]);
-            }
-            if (order.status === 'completed' && !(order.rating > 0)) {
-                keyboard.push([Markup.button.webApp(t('btn_review_tip'), `${process.env.WEBAPP_URL}/review.html?orderId=${order._id}&lang=${ctx.userLang}`)]);
-            }
-            if (order.status === 'pending' || order.status === 'waitlist') {
-                keyboard.push([Markup.button.callback(ctx.t('cancel'), `client_cancel_${order._id}`)]);
-            }
-            // Закрытый заказ можно повторить: форма откроется с теми же опциями
-            if (REPEATABLE_STATUSES.includes(order.status)) {
-                const params = new URLSearchParams({ repeat: '1', format: order.format || '', color: order.color || '', characters: String(order.characters || 1), background: order.background || '' });
-                keyboard.push([Markup.button.webApp(t('btn_repeat'), `${process.env.WEBAPP_URL}/index.html?${params}`)]);
-            }
-            const next = await nextStepText(t, order);
-            const sketchLine = (order.status === 'accepted' && order.dueDate
-                ? `\n📅 <b>${t('order_label_due')}:</b> ${formatDueDate(t, order.dueDate)}`
-                : '') + (order.status === 'accepted' && order.sketchStatus
-                ? `\n✏️ <b>${t('order_label_sketch')}:</b> ${t(`sketch_status_${order.sketchStatus}`)}`
-                : '');
-
-            const dateStr = new Date(order.createdAt).toLocaleDateString(t('date_locale'));
-            // Длинное ТЗ в карточке не нужно: клиент писал его сам, главное — статус и что дальше
-            const desc = order.description || '';
-            const descText = desc ? escapeHtml(desc.length > 300 ? desc.slice(0, 300) + '…' : desc) : t('order_no_details');
-
-            // Сверху — статус и «что дальше», ниже — детали заказа
-            const orderText =
-                `<b>${statusText}</b> · <code>#${order._id.toString().slice(-6)}</code>` +
-                (next ? `\n➡️ <i>${next}</i>` : '') + sketchLine + '\n\n' +
-                `🎨 <b>${t('order_label_format')}:</b> ${escapeHtml(order.format)}\n` +
-                `🖌 <b>${t('order_label_color')}:</b> ${escapeHtml(order.color)}\n` +
-                `💰 <b>${t('order_label_price')}:</b> ${order.priceUah || order.price} ${t('order_currency')}\n` +
-                `📅 <b>${t('order_label_date')}:</b> ${dateStr}\n` +
-                `📝 <b>${t('order_label_details')}:</b> ${descText}`;
-
-            const extra = { parse_mode: 'HTML', ...Markup.inlineKeyboard(keyboard) };
-            // Подпись к фото ограничена 1024 символами, длинное ТЗ отправляем текстом
-            let sentAsPhoto = false;
-            if (order.status === 'completed' && order.finalImageFileId && orderText.length <= 1024) {
-                try {
-                    await ctx.replyWithPhoto(order.finalImageFileId, { caption: orderText, ...extra });
-                    sentAsPhoto = true;
-                } catch (e) {
-                    // file_id привязан к боту: после смены токена (или в dev на копии базы) Telegram его не примет.
-                    // Битое фото не должно скрывать остальные заказы — показываем карточку текстом.
-                    console.warn(`[Мои заказы] Фото арта #${order.id.slice(-6)} не отправилось: ${e.message}`);
-                }
-            }
-            if (!sentAsPhoto) await ctx.reply(orderText, extra);
-        }
-    };
-
     bot.start(startHandler);
     bot.command('menu', startHandler);
 
@@ -232,6 +192,8 @@ module.exports = function register(bot) {
     bot.hears([...allTranslations('btn_lang'), '🌍 Сменить язык (EN)', '🌍 Change Language (RU)'], languageHandler);
     bot.command('language', languageHandler);
 
+    bot.hears(allTranslations('btn_order'), orderFormHandler);
+    bot.action('menu_socials', (ctx) => { ctx.answerCbQuery().catch(() => {}); return socialsHandler(ctx); });
     bot.hears(allTranslations('btn_help'), helpHandler);
     bot.command('help', helpHandler);
 
@@ -247,8 +209,6 @@ module.exports = function register(bot) {
     bot.hears(allTranslations('btn_donate'), donateHandler);
     bot.command('donate', donateHandler);
 
-    bot.hears(allTranslations('btn_orders'), ordersHandler);
-    bot.command('orders', ordersHandler);
 
     // ==========================================
     // ДОНАТЫ

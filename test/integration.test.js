@@ -191,8 +191,10 @@ function initData(user) {
     await Order.create({ userId: 207, username: 'x', format: 'Avatar', color: 'Sketch', description: '<script>alert(1)</script> _*', status: 'pending', price: 1 });
     calls.length = 0;
     await msg(207, '/orders');
-    const ordersMsg = lastTo(207, 'sendMessage');
-    check('«Мои заказы»: HTML, пользовательский текст экранирован', ordersMsg?.payload.parse_mode === 'HTML' && ordersMsg.payload.text.includes('&lt;script&gt;'));
+    const own = await Order.findOne({ userId: 207 });
+    await cb(207, `myo_d_${own.id}`);
+    const ordersMsg = lastTo(207, 'editMessageText');
+    check('«Мои заказы» → «Моё описание»: HTML, пользовательский текст экранирован', ordersMsg?.payload.parse_mode === 'HTML' && ordersMsg.payload.text.includes('&lt;script&gt;'));
 
     // ---------- 7. Сессии ----------
     await msg(208, '/help');
@@ -203,11 +205,14 @@ function initData(user) {
     await msg(208, '/help');
     Session.updateOne = origUpdateOne;
     check('Сессия без изменений не перезаписывается в базу', writes === 0, `writes=${writes}`);
-    check('/help подставляет слоты и часы', /не больше 3 заказ/.test(lastTo(208, 'sendMessage')?.payload.text || '') && /48 ч/.test(lastTo(208, 'sendMessage').payload.text));
+    await cb(208, 'faq_3');
+    const faqQueue = lastTo(208, 'editMessageText')?.payload.text || '';
+    await cb(208, 'faq_2');
+    check('FAQ по темам подставляет слоты и часы', /не больше 3 заказ/.test(faqQueue) && /48 ч/.test(lastTo(208, 'editMessageText')?.payload.text || ''), faqQueue);
 
     // ---------- 8. i18n ----------
     const t = makeT('ru');
-    check('t() заменяет все вхождения плейсхолдера', !t('help_text', { slots: 3, hours: 48, revisions: 3 }).includes('{'));
+    check('t() заменяет все вхождения плейсхолдера', !t('faq_a4', { days: 7 }).includes('{') && !t('faq_a2', { hours: 48 }).includes('{'));
 
     // ---------- 9. Админка: dashboard и референсы ----------
     const legacy = await Order.create({ userId: 209, username: 'old', status: 'completed', imageBase64: 'data:image/png;base64,' + Buffer.from('PNGDATA').toString('base64') });

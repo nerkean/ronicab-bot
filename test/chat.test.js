@@ -207,9 +207,10 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
     // «Мои заказы»: строка скетча и кнопка переписки
     calls.length = 0;
     await text(201, '📦 Мои заказы');
-    const card = to(201).find(c => textOf(c).includes(o1.id.slice(-6)));
-    check('«Мои заказы»: статус скетча и кнопка «Написать художнице»',
-        /Скетч:<\/b> утверждён/.test(textOf(card)) && kbOf(card).includes(`chat_open_${o1.id}`), textOf(card));
+    await cb(201, `myo_${o1.id}`);
+    const card = lastTo(201, 'editMessageText');
+    check('«Мои заказы»: скетч утверждён - этап «Покрас», кнопка «Написать мне»',
+        /Скетч ✓ › <b>Покрас<\/b>/.test(textOf(card)) && kbOf(card).includes(`chat_open_${o1.id}`), textOf(card));
 
     // Скетч чужого заказа клиент одобрить не может
     const o4 = await mk({ userId: 208, status: 'accepted', sketchStatus: 'sent' });
@@ -220,7 +221,8 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
     await Settings.create({ key: 'free_revisions', value: 1 });
     calls.length = 0;
     await text(210, '/help');
-    check('FAQ показывает число бесплатных правок из настроек', /Бесплатных правок: 1\./.test(textOf(lastTo(210))), textOf(lastTo(210)));
+    await cb(210, 'faq_5');
+    check('FAQ показывает число бесплатных правок из настроек', /Бесплатных правок: 1\./.test(textOf(lastTo(210, 'editMessageText'))), textOf(lastTo(210, 'editMessageText')));
 
     // После «Арт готов» переписка по заказу закрывается
     await cb(ADMIN, `finish_${o1.id}`);

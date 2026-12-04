@@ -68,7 +68,19 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
 
     calls.length = 0;
     await text(903, '📦 Мои заказы');
-    const card = (o) => to(903).find(c => textOf(c).includes(o.id.slice(-6)));
+    const list = lastTo(903);
+    check('«Мои заказы»: одно сообщение со списком активных кнопками и «История»',
+        to(903).length === 1 && [myWait, unpaid, paidCheck, sketch].every(o => kbOf(list).includes(`myo_${o.id}`)) && /История \(2\)/.test(kbOf(list)) && !kbOf(list).includes(`myo_${done.id}`), kbOf(list));
+    // Карточка открывается нажатием на заказ — то же сообщение правится
+    const press = (fromId, data) => handle({ callback_query: { id: 'cq' + uid, from: from(fromId), chat_instance: '1', data,
+        message: { message_id: 1, date: 0, chat: { id: fromId, type: 'private' }, text: 'list' } } });
+    const cards = {};
+    for (const o of [myWait, unpaid, paidCheck, sketch, done, rated]) {
+        calls.length = 0;
+        await press(903, `myo_${o.id}`);
+        cards[o.id] = to(903, 'editMessageText').at(-1);
+    }
+    const card = (o) => cards[o.id];
     check('Лист ожидания: статус в первой строке и «Вы 3-й в листе ожидания»',
         /^<b>🟠 В очереди<\/b> · <code>#/.test(textOf(card(myWait))) && textOf(card(myWait)).includes('Вы 3-й в листе ожидания'), textOf(card(myWait)));
     check('Ждёт оплату: «Оплатите заказ» и кнопка «Оплатить» первой',
@@ -76,8 +88,16 @@ const kbOf = (c) => JSON.stringify(c?.payload.reply_markup || {});
     check('Чек прислан: «художница проверяет оплату», без кнопки «Оплатить»',
         /проверяю оплату/.test(textOf(card(paidCheck))) && !kbOf(card(paidCheck)).includes('pay_'));
     check('Скетч отправлен: «Скетч ждёт вашего ответа»', /Скетч ждёт вашего ответа/.test(textOf(card(sketch))));
-    check('Завершён без отзыва: просьба оценить + кнопка отзыва; длинное ТЗ обрезано',
-        /Оцените работу/.test(textOf(card(done))) && kbOf(card(done)).includes(`review.html?orderId=${done.id}&lang=ru`) && textOf(card(done)).length < 700, textOf(card(done)).length);
+    check('Завершён без отзыва: просьба оценить + кнопка отзыва; ТЗ не в карточке, а по кнопке «Моё описание»',
+        /Оцените работу/.test(textOf(card(done))) && kbOf(card(done)).includes(`review.html?orderId=${done.id}&lang=ru`) && !textOf(card(done)).includes('Очень длинное') && kbOf(card(done)).includes(`myo_d_${done.id}`), textOf(card(done)));
+    check('Карточка: этапы, опции на языке клиента, кнопка назад',
+        /Заявка ✓ › Оплата ✓ › <b>Скетч<\/b> › Покрас › Готово/.test(textOf(card(sketch))) && /Аватарка · Скетч · 1 персонаж/.test(textOf(card(sketch))) && kbOf(card(sketch)).includes('myo_list'), textOf(card(sketch)));
+    calls.length = 0;
+    await press(903, 'myo_h_0');
+    check('История: завершённые заказы кнопками, назад к списку', [done, rated].every(o => kbOf(lastTo(903)).includes(`myo_${o.id}`)) && kbOf(lastTo(903)).includes('myo_list'));
+    calls.length = 0;
+    await press(904, `myo_${done.id}`);
+    check('Чужой заказ кнопкой не открывается', !to(904, 'editMessageText').length && !to(904, 'sendMessage').length);
     check('Завершён с отзывом: без просьбы и кнопки', !/Оцените/.test(textOf(card(rated))) && !kbOf(card(rated)).includes('review.html'));
 
     // ---------- Кнопка «Очередь» ----------
