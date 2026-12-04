@@ -8,6 +8,7 @@ const bot = new Telegraf(process.env.BOT_TOKEN);
 require('./middleware')(bot);
 require('./scenes')(bot);
 require('./menu')(bot);
+require('./calculator')(bot);
 require('./admin')(bot);
 require('./orders')(bot);
 require('./payments')(bot);

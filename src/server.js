@@ -137,6 +137,27 @@ module.exports = function createServer(bot) {
         res.status(dbOk ? 200 : 503).json({ status: dbOk ? 'ok' : 'db_unavailable', uptime: Math.round(process.uptime()) });
     });
 
+    // Ошибки JavaScript со страниц Mini App (public/error-report.js) → алерт художнице.
+    // Только с подписанным initData (иначе любой мог бы слать художнице «алерты»), свой лимит в час,
+    // чтобы ошибки страниц не вытеснили алерты о сбоях самого бота.
+    const CLIENT_ERROR_PAGES = ['/', '/index.html', '/review.html', '/admin.html'];
+    const CLIENT_ERRORS_PER_HOUR = 5;
+    const clientErrorLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: 'Слишком много попыток.' });
+    let clientErrorWindow = 0, clientErrorCount = 0;
+    app.post('/api/client-error', clientErrorLimiter, (req, res) => {
+        const { page, message, source, initData } = req.body || {};
+        if (!verifyTelegramWebAppData(initData, process.env.BOT_TOKEN)) return res.sendStatus(403);
+        if (!CLIENT_ERROR_PAGES.includes(page) || typeof message !== 'string' || !message.trim()) return res.sendStatus(400);
+        const now = Date.now();
+        if (now - clientErrorWindow > 60 * 60 * 1000) { clientErrorWindow = now; clientErrorCount = 0; }
+        if (clientErrorCount >= CLIENT_ERRORS_PER_HOUR) return res.sendStatus(204);
+        clientErrorCount++;
+        const user = getUserFromInitData(initData);
+        const where = typeof source === 'string' && source ? ` (${source.slice(0, 200)})` : '';
+        reportError(`Mini App ${page === '/' ? '/index.html' : page}`, new Error(`${message.slice(0, 300)}${where} · клиент ${user?.id ?? '?'}`));
+        res.sendStatus(204);
+    });
+
     app.get('/privacy-policy', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'privacy-policy.html')));
     app.get('/api/locales/:lang', (req, res) => {
         const lang = normalizeLang(req.params.lang);

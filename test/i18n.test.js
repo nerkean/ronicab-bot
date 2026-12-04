@@ -45,8 +45,8 @@ const tgHash = (user) => '#tgWebAppData=' + encodeURIComponent(initData(user)) +
     const ua = { id: 501, is_bot: false, first_name: 'Оля', language_code: 'uk' };
     await msg(ua, '/start');
     check('Новый пользователь с language_code=uk получает украинский', (await User.findOne({ userId: 501 })).lang === 'uk');
-    const start = sentTo(501).at(-1);
-    check('Приветствие и меню на украинском', /Привіт/.test(start.payload.caption || start.payload.text) && JSON.stringify(start.payload.reply_markup).includes('Мої замовлення'));
+    const start = sentTo(501).find(c => /Привіт/.test(c.payload.caption || c.payload.text || '')); // после приветствия идёт онбординг
+    check('Приветствие и меню на украинском', start && JSON.stringify(start.payload.reply_markup).includes('Мої замовлення'));
 
     calls.length = 0;
     await msg(ua, '📦 Мої замовлення');

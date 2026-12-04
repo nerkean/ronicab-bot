@@ -30,7 +30,29 @@ module.exports = function register(bot) {
             console.error("Ошибка при отправке /start с картинкой:", e.message);
             await ctx.reply(welcomeText, { parse_mode: 'HTML', ...getMainMenu(ctx) });
         }
+        if (await claimOnboarding(ctx.from.id)) {
+            await ctx.reply(ctx.t('onboarding'), {
+                parse_mode: 'HTML',
+                ...Markup.inlineKeyboard([[Markup.button.webApp(ctx.t('btn_order'), `${process.env.WEBAPP_URL}/index.html`)]])
+            });
+        }
     };
+
+    // Онбординг «как всё устроено» — один раз и только новичкам (у кого ещё не было заказов).
+    // Атомарно: два /start подряд не покажут его дважды
+    async function claimOnboarding(userId) {
+        if (await Order.exists({ userId })) {
+            await User.updateOne({ userId, onboardedAt: null }, { onboardedAt: new Date() }).catch(() => {});
+            return false;
+        }
+        try {
+            const res = await User.updateOne({ userId, onboardedAt: null }, { $set: { onboardedAt: new Date() } }, { upsert: true });
+            return res.modifiedCount === 1 || res.upsertedCount === 1;
+        } catch (e) {
+            if (e.code === 11000) return false; // запись есть и онбординг уже показан
+            throw e;
+        }
+    }
 
     // Выбор языка: инлайн-кнопки со всеми языками, текущий отмечен галочкой
     const languageHandler = async (ctx) => {
@@ -74,7 +96,7 @@ module.exports = function register(bot) {
 
     async function buildPortfolioCaption(t) {
         const p = await getPublicPrices();
-        const line = (nameKey, value) => `• ${t(nameKey)} — ${value} ₴`;
+        const line = (nameKey, value) => `• ${t(nameKey)} - ${value} ₴`;
         return [
             t('portfolio_prices'),
             '',

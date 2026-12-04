@@ -8,7 +8,7 @@
 "btn_donate": "💖 Support Me",
 "btn_lang": "🌍 Language",
 "socials_text": "Come say hi on my socials! That's where all my new work goes 🎨\n\nLinks are on the buttons below 👇",
-"help_text": "<b>FAQ</b> 💡\n\n<b>1. How do I order?</b>\nTap the Menu button to the left of the chat, fill in the form and send it. I'll look at your request and reply here.\n\n<b>2. How do I pay?</b>\nI work with 100% prepayment. When I'm ready to start your art, I'll send the price and payment options: Ukrainian card, USDT (TRC-20) or Telegram Stars. After paying by card or USDT, send a screenshot of the receipt here. Stars payments are confirmed automatically. You have {hours} h to pay, then the slot goes to the next person.\n\n<b>3. How does the queue work?</b>\nI take up to {slots} order(s) at a time. If there are no free slots, your order goes to the waitlist and I'll message you when it's your turn.\n\n<b>4. How long does it take?</b>\nUsually 3-7 days after payment, depending on complexity.\n\n<b>5. Can I ask for changes?</b>\nYes! First I'll send you a sketch. You can approve it or ask for changes. Free revisions: {revisions}. Big changes after coloring we'll discuss separately.\n\n<b>6. How do I message you?</b>\nRight here. If you have an active order, just send messages - they come to me, and my replies come here.",
+"help_text": "<b>FAQ</b> 💡\n\n<b>1. How do I order?</b>\nTap the Menu button to the left of the chat, fill in the form and send it. I'll look at your request and reply here.\n\n<b>2. How do I pay?</b>\nI work with 100% prepayment. When I'm ready to start your art, I'll send the price and payment options: Ukrainian card, USDT (TRC-20) or Telegram Stars. After paying by card or USDT, send a screenshot of the receipt here. Stars payments are confirmed automatically. You have {hours} h to pay, then the slot goes to the next person.\n\n<b>3. How does the queue work?</b>\nI take up to {slots} order(s) at a time. If there are no free slots, your order goes to the waitlist and I'll message you when it's your turn.\n\n<b>4. How long does it take?</b>\nUsually 3-7 days after payment, depending on complexity. You can calculate the price with /price.\n\n<b>5. Can I ask for changes?</b>\nYes! First I'll send you a sketch. You can approve it or ask for changes. Free revisions: {revisions}. Big changes after coloring we'll discuss separately.\n\n<b>6. How do I message you?</b>\nRight here. If you have an active order, just send messages - they come to me, and my replies come here.",
 "donate_text": "Thank you for wanting to support me 💖\n\nYou can send any amount in Telegram Stars (⭐️). Choose how much:",
 "custom_sum": "✍️ Custom amount",
 "enter_amount": "Enter an amount in Telegram Stars (1 to 10000):",
@@ -266,5 +266,15 @@
 "web_needed_by": "Needed by",
 "web_needed_by_desc": "Optional: if you need the art for a holiday or birthday",
 "web_needed_by_soon": "Art is usually ready {days} days after payment: for this date, better turn on “Urgent order”",
-"order_needed_by_invalid": "The date must be no earlier than tomorrow and no later than a year from now."
+"order_needed_by_invalid": "The date must be no earlier than tomorrow and no later than a year from now.",
+"onboarding": "🧭 <b>How it works</b>\n\n1️⃣ Fill in the order form - the button below or Menu to the left of the chat.\n2️⃣ I'll look at your request and send the price and payment options.\n3️⃣ After payment I'll send a sketch, and then the finished art.\n\nQuestions - see «❓ FAQ & Rules» 💜",
+"cmd_price": "Calculate the price",
+"calc_title": "🧮 <b>Price calculator</b>",
+"calc_step_format": "Which format?",
+"calc_step_color": "Which coloring?",
+"calc_step_chars": "How many characters?",
+"calc_step_bg": "Which background?",
+"calc_result": "💰 <b>{uah} ₴</b> · {usdt} USDT · {stars} ⭐️\n⚡️ Urgent: {urgent} ₴",
+"btn_calc_order": "✨ Order this",
+"btn_calc_again": "🔁 Start over"
 }

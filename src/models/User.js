@@ -10,7 +10,9 @@ const userSchema = new mongoose.Schema({
     // Заметка художницы о клиенте (видна только в админке; удаляется вместе с данными по /delete_my_data)
     adminNote: { type: String, default: '', maxlength: 1000 },
     // Когда клиенту последний раз ушёл автоответ «художница в отпуске» (не чаще раза в 12 ч)
-    vacationRepliedAt: { type: Date, default: null }
+    vacationRepliedAt: { type: Date, default: null },
+    // Когда показали онбординг «как всё устроено» (один раз, при первом /start)
+    onboardedAt: { type: Date, default: null }
 });
 
 module.exports = mongoose.model('User', userSchema);
