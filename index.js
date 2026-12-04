@@ -73,6 +73,7 @@ const { startDeadlineJob } = require('./src/services/deadlineService');
 const { startDigestJob } = require('./src/services/digestService');
 const { setupBotCommands } = require('./src/bot/commands');
 const { setAlertBot, reportError } = require('./src/services/alertService');
+const { startPollingWithRetry } = require('./src/services/pollingService');
 
 const PORT = Number(process.env.PORT) || 3000;
 setAlertBot(bot);
@@ -128,9 +129,13 @@ if (process.env.WEBHOOK_DOMAIN && !IS_DEV) {
 
         // В Telegraf 4.16 промис launch() резолвится только при остановке бота,
         // поэтому «запущен» логируем в колбэке onLaunch
+        // 409 Conflict при деплое (старая копия ещё не погасла) — тихий повтор, а не остановка опроса
         pollingStarted = true;
-        bot.launch(() => console.log('🤖 Бот успешно запущен (long polling)'))
-            .catch(e => reportError('bot.launch', e));
+        startPollingWithRetry(bot, {
+            isStopping: () => shuttingDown,
+            onLaunch: () => console.log('🤖 Бот успешно запущен (long polling)'),
+            reportError
+        });
     });
 }
 
