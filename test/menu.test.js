@@ -146,6 +146,42 @@ const buttons = (c) => (c?.payload.reply_markup?.inline_keyboard || []).flat();
     await press(307, `myo_${'a'.repeat(24)}`);
     check('Подделанный или несуществующий заказ — ничего не показывается', !to(307, 'sendMessage').length && !to(307, 'editMessageText').length);
 
+    // ---------- Антиспам: «запас нажатий» ----------
+    // Часы не двигаем: все апдейты приходят «в одну и ту же секунду»
+    const raw = (update) => bot.handleUpdate({ update_id: uid++, ...update });
+    const rawPress = (fromId, data) => raw({ callback_query: { id: 'r' + uid, from: from(fromId), chat_instance: '1', data,
+        message: { message_id: 9, date: 0, chat: { id: fromId, type: 'private' }, text: 'x' } } });
+    const rawSay = (fromId, text) => raw({ message: { message_id: uid, date: 0, chat: { id: fromId, type: 'private' }, from: from(fromId), text } });
+    const tooFast = (c) => /Слишком быстро/.test(c.payload.text || '');
+
+    calls.length = 0;
+    for (let i = 0; i < 20; i++) await rawPress(401, i % 2 ? 'faq_menu' : 'faq_2');
+    check('20 быстрых нажатий кнопок подряд — все срабатывают', to(401, 'editMessageText').length + to(401, 'sendMessage').length === 20 && !calls.some(tooFast));
+    calls.length = 0;
+    for (let i = 0; i < 12; i++) await rawSay(402, '🚦 Очередь');
+    check('12 быстрых нажатий кнопок меню подряд — все срабатывают', to(402, 'sendMessage').filter(c => /Очередь/.test(textOf(c))).length === 12);
+
+    calls.length = 0;
+    for (let i = 0; i < 40; i++) await rawPress(403, 'faq_2');
+    const answered = calls.filter(c => c.method === 'answerCallbackQuery');
+    check('Поток нажатий режется, но каждая кнопка получает ответ (без вечных часиков)',
+        answered.length === 40 && answered.filter(tooFast).length === 10, `answered=${answered.length} tooFast=${answered.filter(tooFast).length}`);
+
+    calls.length = 0;
+    for (let i = 0; i < 30; i++) await rawSay(404, 'спам ' + i);
+    check('Поток сообщений режется, предупреждение - один раз', to(404, 'sendMessage').filter(tooFast).length === 1, String(to(404, 'sendMessage').filter(tooFast).length));
+    clockOffset += 2000; // за 2 с запас пополнился на 4
+    calls.length = 0;
+    await rawSay(404, '🚦 Очередь');
+    check('Через пару секунд снова можно', to(404, 'sendMessage').some(c => /Очередь/.test(textOf(c))));
+
+    calls.length = 0;
+    for (let i = 0; i < 40; i++) await raw({ message: { message_id: uid, date: 0, chat: { id: 111, type: 'private' }, from: from(111), text: '/admin', entities: [{ type: 'bot_command', offset: 0, length: 6 }] } });
+    check('Художницу антиспам не ограничивает', !calls.some(tooFast) && to(111, 'sendMessage').length === 40, String(to(111, 'sendMessage').length));
+    calls.length = 0;
+    for (let i = 0; i < 20; i++) await raw({ pre_checkout_query: { id: 'p' + i, from: from(405), currency: 'XTR', total_amount: 50, invoice_payload: 'donate_405_1' } });
+    check('Платёжные проверки (pre_checkout) не режутся', calls.filter(c => c.method === 'answerPreCheckoutQuery').length === 20);
+
     await mongoose.disconnect();
     await mongo.stop();
     finish();

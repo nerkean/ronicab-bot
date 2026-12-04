@@ -317,5 +317,6 @@
 "portfolio_cta": "Like it? 👇",
 "btn_calc": "🧮 Calculate the price",
 "queue_legend": "🟢 free · 🟣 taken",
-"orders_hint": "Tap an order to open it 👇"
+"orders_hint": "Tap an order to open it 👇",
+"too_fast": "⏳ Too fast - please wait a second"
 }
