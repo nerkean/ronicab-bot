@@ -123,7 +123,8 @@ axios.get = async (url) => {
     ord = await Order.findById(o1.id);
     const newDue = ord.dueDate.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
     check('Новый срок сохранён, метки напоминаний сброшены',
-        Math.round((ord.dueDate - Date.now()) / DAY) === 10 && !ord.dueReminderSentAt && !ord.overdueNotifiedAt);
+        // Сравниваем календарные даты: срок — конец дня, поэтому разница в сутках зависит от текущего часа
+        ord.dueDate.toDateString() === new Date(new Date().getTime() + 10 * DAY).toDateString() && !ord.dueReminderSentAt && !ord.overdueNotifiedAt, String(ord.dueDate));
     check('Клиент уведомлён о новом сроке', /Новый срок для заказа #\w+: <b>до /.test(textOf(lastTo(401))) && textOf(lastTo(401)).includes(newDue));
 
     // Напоминания художнице

@@ -1,5 +1,7 @@
-// Long polling переживает «409 Conflict» (две копии бота во время деплоя): тихий повтор,
-// бот снова получает сообщения; алерт художнице — только если конфликт тянется долго.
+// Устойчивость к сбоям связи:
+// 1) long polling переживает «409 Conflict» (две копии бота во время деплоя): тихий повтор,
+//    бот снова получает сообщения; алерт художнице — только если конфликт тянется долго;
+// 2) короткий обрыв связи с MongoDB — без алерта; долгий — алерт и «восстановлено» (на настоящей базе).
 const path = require('path');
 const { ROOT, createChecker } = require('./helpers');
 const P = (m) => require(path.join(ROOT, m));
@@ -73,6 +75,41 @@ const conflict = () => new TelegramError({ error_code: 409, description: 'Confli
     await sleep(0);
     check('Во время остановки (деплой гасит старую копию) — ни повторов, ни алертов', afterStop.length === 0);
     check('isConflict узнаёт 409', isConflict(conflict()) && !isConflict(new Error('x')));
+
+    // ---------- Связь с MongoDB: настоящая база останавливается и запускается снова ----------
+    const { MongoMemoryServer } = require('mongodb-memory-server');
+    const mongoose = require(path.join(ROOT, 'node_modules/mongoose'));
+    const { watchDbConnection } = P('src/services/dbWatchService');
+    const mongo = await MongoMemoryServer.create();
+    const dbAlerts = [];
+    const dbNotes = [];
+    let dbStopping = false;
+    watchDbConnection(mongoose.connection, {
+        reportError: (where, e) => dbAlerts.push(`${where}: ${e.message}`),
+        notify: (text) => dbNotes.push(text),
+        isStopping: () => dbStopping,
+        graceMs: 2500
+    });
+    await mongoose.connect(mongo.getUri(), { serverSelectionTimeoutMS: 5000, heartbeatFrequencyMS: 500 });
+    const outage = async (ms) => {
+        await mongo.stop({ doCleanup: false, force: false });
+        await sleep(ms);
+        await mongo.start(true);
+        for (let i = 0; i < 40 && mongoose.connection.readyState !== 1; i++) await sleep(250);
+        await sleep(300);
+    };
+    await outage(1000);
+    check('Короткий обрыв базы (1 с) - художнице ничего не пишем', dbAlerts.length === 0 && dbNotes.length === 0 && mongoose.connection.readyState === 1,
+        `alerts=${dbAlerts} notes=${dbNotes} state=${mongoose.connection.readyState}`);
+    await outage(4500);
+    check('Долгий обрыв - один алерт о том, что базы нет, с подсказкой что проверить',
+        dbAlerts.length === 1 && /Нет связи с базой/.test(dbAlerts[0]) && /пароль/.test(dbAlerts[0]), dbAlerts.join(' | '));
+    check('После долгого обрыва связь вернулась - «восстановлена»', dbNotes.length === 1 && /восстановлена/.test(dbNotes[0]), dbNotes.join(' | '));
+    dbStopping = true;
+    await mongoose.disconnect();
+    await sleep(3000);
+    check('Остановка бота (отключение от базы) - без алерта', dbAlerts.length === 1);
+    await mongo.stop();
 
     finish();
 })().catch(e => { console.error('FATAL', e); process.exit(2); });

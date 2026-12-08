@@ -74,6 +74,7 @@ const { startDigestJob } = require('./src/services/digestService');
 const { setupBotCommands } = require('./src/bot/commands');
 const { setAlertBot, reportError } = require('./src/services/alertService');
 const { startPollingWithRetry } = require('./src/services/pollingService');
+const { watchDbConnection } = require('./src/services/dbWatchService');
 
 const PORT = Number(process.env.PORT) || 3000;
 setAlertBot(bot);
@@ -95,9 +96,11 @@ mongoose.connect(process.env.MONGO_URI)
     })
     .catch(err => reportError('MongoDB connect', err));
 
-// Пропала связь с базой после старта — художница узнает сразу (mongoose переподключается сам)
-mongoose.connection.on('disconnected', () => {
-    if (!shuttingDown) reportError('MongoDB', new Error('Соединение с базой потеряно, mongoose пытается переподключиться'));
+// Пропала связь с базой: короткие обрывы mongoose переживает сам — алерт, только если базы нет дольше 2 минут
+watchDbConnection(mongoose.connection, {
+    reportError,
+    isStopping: () => shuttingDown,
+    notify: (text) => bot.telegram.sendMessage(process.env.ADMIN_ID, text).catch(e => console.error('[MongoDB] Не удалось сообщить о восстановлении:', e.message))
 });
 
 // Подсказки команд при вводе «/» (на языке клиента, у художницы — плюс админские)
