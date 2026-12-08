@@ -31,10 +31,13 @@ const orderSchema = new mongoose.Schema({
     // Когда отправили напоминание «срок оплаты скоро истечёт» (сбрасывается при каждом новом дедлайне)
     paymentReminderSentAt: { type: Date, default: null },
     isUrgent: { type: Boolean, default: false },
+    neededBy: { type: String, default: null },          // «нужно к дате» от клиента, YYYY-MM-DD (необязательно)
     // Срок готовности: ставится при оплате (work_days), художница может изменить
     dueDate: { type: Date, default: null },
     dueReminderSentAt: { type: Date, default: null },   // напоминание художнице «завтра срок»
     overdueNotifiedAt: { type: Date, default: null },   // напоминание «срок прошёл»
+    declineReason: { type: String, default: null },    // причина отказа (DECLINE_REASONS), если художница её выбрала
+    progressPingAt: { type: Date, default: null },      // последнее «работа идёт» клиенту (первый раз — отсчёт без сообщения)
     // Этап скетча: художница присылает скетч, клиент одобряет или просит правки
     sketchFileId: { type: String, default: null },
     sketchStatus: { type: String, default: null },      // null | 'sent' | 'revision_requested' | 'approved'
@@ -43,6 +46,11 @@ const orderSchema = new mongoose.Schema({
     finalImageFileId: { type: String, default: null },
     rating: { type: Number, default: 0 },
     reviewText: { type: String, default: '' },
+    // Клиент скрыл имя в отзыве. null — отзыв оставлен до того, как это стали сохранять (в галерее имя не показываем)
+    reviewAnonymous: { type: Boolean, default: null },
+    // Клиент разрешил показать готовый арт (галочка в отзыве) и когда художница опубликовала его в канале
+    artShareAllowed: { type: Boolean, default: false },
+    artPublishedAt: { type: Date, default: null },
     tipAmount: { type: Number, default: 0 },
     createdAt: { type: Date, default: Date.now }
 });

@@ -2,7 +2,7 @@
 // Кнопку меню слева от поля ввода не трогаем: она настроена в @BotFather и открывает форму заказа.
 const { RU_SPEAKING, makeT } = require('../i18n');
 
-const CLIENT_COMMANDS = ['menu', 'orders', 'queue', 'portfolio', 'help', 'socials', 'language', 'donate'];
+const CLIENT_COMMANDS = ['menu', 'orders', 'price', 'queue', 'portfolio', 'help', 'socials', 'language', 'donate'];
 
 const ADMIN_COMMANDS = [
     { command: 'admin', description: 'Админка: заказы, статистика, настройки' },

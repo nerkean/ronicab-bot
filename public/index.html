@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Коммишки ronicab</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="/error-report.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer">
 
@@ -111,6 +112,10 @@
 
         #closed-banner { margin: 0 20px 24px; background: var(--grad-soft); border: 1px solid var(--border); border-radius: 20px; padding: 16px; }
         #closed-banner .closed-text { color: var(--muted); font-size: 14px; }
+        #vacation-banner { margin: 0 20px 24px; background: var(--grad-soft); border: 1px solid var(--border); border-radius: 20px; padding: 16px; }
+        #vacation-banner .vacation-title { font-weight: 800; margin-bottom: 6px; }
+        #vacation-banner .vacation-text, #vacation-banner .vacation-note { color: var(--muted); font-size: 14px; }
+        #vacation-banner .vacation-note { margin-top: 6px; font-style: italic; }
 
         /* СЕКЦИИ */
         .form-title { margin: 0 0 4px; font-size: 26px; font-weight: 900; letter-spacing: -0.02em; }
@@ -121,6 +126,13 @@
         .hint { font-size: 13px; color: var(--muted); font-weight: 600; text-align: right; }
 
         /* ПОРТФОЛИО: крупная лента со свайпом */
+        [hidden] { display: none !important; }
+        .reviews-slider { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 20px; padding: 0 20px 10px; margin: 0 -20px; scrollbar-width: none; }
+        .reviews-slider::-webkit-scrollbar { display: none; }
+        .review-card { flex: 0 0 78%; scroll-snap-align: start; background: var(--card-bg); border: 1px solid var(--border); border-radius: 20px; padding: 14px 16px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px; }
+        .review-card .review-stars { letter-spacing: 1px; font-size: 13px; }
+        .review-card .review-text { font-size: 14px; line-height: 1.45; color: var(--text); display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+        .review-card .review-name { margin-top: auto; font-size: 12px; font-weight: 700; color: var(--muted); }
         .portfolio-slider { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 20px; padding: 0 20px 10px; margin: 0 -20px; scrollbar-width: none; }
         .portfolio-slider::-webkit-scrollbar { display: none; }
         /* На компьютере: стрелки по бокам и перетаскивание мышью (колесом горизонтальную ленту не пролистать) */
@@ -184,6 +196,9 @@
         .urgent-text { flex: 1; display: flex; flex-direction: column; }
         .urgent-title { font-weight: 800; font-size: 16px; font-family: 'Nunito', 'Inter', sans-serif; color: var(--text); }
         .urgent-desc { font-size: 13px; color: var(--muted); font-weight: 500; margin-top: 2px; line-height: 1.3; }
+        .needed-card input[type="date"] { flex-shrink: 0; max-width: 150px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); font: inherit; font-size: 14px; }
+        .needed-warn { display: block; color: var(--warning, #d98a00); }
+        .needed-warn:empty { display: none; }
         #urgent-info-btn { background: var(--surface); border: 1px solid var(--border); width: 22px; height: 22px; border-radius: 50%; color: var(--lav); font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 12px; padding: 0; }
         .switch { position: relative; display: inline-block; width: 52px; height: 30px; flex-shrink: 0; }
         .switch input { opacity: 0; width: 0; height: 0; }
@@ -373,13 +388,20 @@
 
     <!-- Показывается, когда художница закрыла приём заказов (настройка commissions_open) -->
     <div id="closed-banner" role="status" style="display:none;">
-        <div style="font-weight: 800; margin-bottom: 6px;" data-i18n="web_closed_title">🔒 Приём заказов временно закрыт</div>
-        <div class="closed-text" data-i18n="web_closed_text">Художница сейчас не берёт новые заказы.</div>
+        <div style="font-weight: 800; margin-bottom: 6px;" data-i18n="web_closed_title">🔒 Приём заказов закрыт</div>
+        <div class="closed-text" data-i18n="web_closed_text">Сейчас я не беру новые заказы. Подпишитесь - напишу, как только открою приём.</div>
+    </div>
+
+    <!-- Художница в отпуске (настройка vacation_until): заказ оформить можно, но ответ будет позже -->
+    <div id="vacation-banner" role="status" style="display:none;">
+        <div class="vacation-title" id="vacation-title"></div>
+        <div class="vacation-text" id="vacation-text"></div>
+        <div class="vacation-note" id="vacation-note"></div>
     </div>
 
     <!-- ПОРТФОЛИО (те же картинки — константа PORTFOLIO в bot/common.js). data-color — для подписи «от N ₴» -->
     <div class="form-group fade-in-up delay-1">
-        <div class="section-title"><h2 class="main-label" data-i18n="web_portfolio_title">Примеры работ</h2><span class="hint" data-i18n="web_portfolio_hint">листайте →</span></div>
+        <div class="section-title"><h2 class="main-label" data-i18n="web_portfolio_title">Мои работы</h2><span class="hint" data-i18n="web_portfolio_hint">листайте →</span></div>
         <div class="portfolio-wrap">
         <button type="button" class="portfolio-arrow prev" data-i18n-aria="web_prev" aria-label="Назад"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
         <button type="button" class="portfolio-arrow next" data-i18n-aria="web_next" aria-label="Далее"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
@@ -400,9 +422,15 @@
         </div>
     </div>
 
+    <!-- ОТЗЫВЫ (из /api/reviews; нет отзывов — блок скрыт). Текст вставляется как текст, не HTML -->
+    <div class="form-group fade-in-up delay-1" id="reviews-block" hidden>
+        <div class="section-title"><h2 class="main-label" data-i18n="web_reviews_title">Что говорят клиенты</h2><span class="hint" data-i18n="web_portfolio_hint">листайте →</span></div>
+        <div class="reviews-slider" id="reviews-slider"></div>
+    </div>
+
     <div class="form-group fade-in-up delay-2" style="margin-bottom: 18px;">
-        <h2 class="form-title" data-i18n="web_title">Оформление заказа</h2>
-        <p class="form-sub" data-i18n="web_subtitle">Выберите детали — цена посчитается сразу</p>
+        <h2 class="form-title" data-i18n="web_title">Заказ</h2>
+        <p class="form-sub" data-i18n="web_subtitle">Выберите детали - цена посчитается сразу</p>
     </div>
 
     <div class="form-group fade-in-up delay-2">
@@ -410,7 +438,7 @@
         <div class="card-group" data-category="format" role="radiogroup" aria-labelledby="lbl-format">
             <div class="card-option active" data-value="Full body" data-price="250">
                 <span class="opt-icon" aria-hidden="true"><i class="fa-solid fa-person"></i></span>
-                <span class="opt-body"><span class="opt-name" data-i18n="web_opt_full">В полный рост</span><span class="opt-desc" data-i18n="web_fmt_full_desc">Весь персонаж целиком</span></span>
+                <span class="opt-body"><span class="opt-name" data-i18n="web_opt_full">В полный рост</span><span class="opt-desc" data-i18n="web_fmt_full_desc">Персонаж целиком</span></span>
                 <span class="opt-price"></span><span class="opt-check" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
             </div>
             <div class="card-option" data-value="Half body" data-price="150">
@@ -448,7 +476,7 @@
     </div>
 
     <div class="form-group fade-in-up delay-3">
-        <div class="section-title"><h2 class="main-label" id="lbl-chars" data-i18n="web_chars">Количество персонажей</h2></div>
+        <div class="section-title"><h2 class="main-label" id="lbl-chars" data-i18n="web_chars">Персонажи</h2></div>
         <div class="card-group segment" data-category="characters" role="radiogroup" aria-labelledby="lbl-chars">
             <div class="card-option active" data-value="1" data-mult="1.0"><span class="opt-people" aria-hidden="true"><i class="fa-solid fa-user"></i></span><span class="opt-name" data-i18n="web_opt_char1">1 персонаж</span><span class="opt-price"></span></div>
             <div class="card-option" data-value="2" data-mult="1.9"><span class="opt-people" aria-hidden="true"><i class="fa-solid fa-user"></i><i class="fa-solid fa-user"></i></span><span class="opt-name" data-i18n="web_opt_char2">2 персонажа</span><span class="opt-price"></span></div>
@@ -479,14 +507,27 @@
             <div class="urgent-text">
                 <div style="display: flex; align-items: center; gap: 8px;">
                     <label for="urgent" class="urgent-title" data-i18n="web_urgent">Срочный заказ</label>
-                    <button type="button" id="urgent-info-btn" data-i18n-aria="web_urgent_info_aria" aria-label="Подробнее о срочных заказах">?</button>
+                    <button type="button" id="urgent-info-btn" data-i18n-aria="web_urgent_info_aria" aria-label="Подробнее о срочном заказе">?</button>
                 </div>
-                <span class="urgent-desc" id="urgent-desc" data-i18n="web_urgent_desc">Займусь артом вне очереди (+50% к цене)</span>
+                <span class="urgent-desc" id="urgent-desc" data-i18n="web_urgent_desc">Возьмусь вне очереди (+50% к цене)</span>
             </div>
             <label class="switch">
                 <input type="checkbox" id="urgent" aria-describedby="urgent-desc">
                 <span class="slider"></span>
             </label>
+        </div>
+    </div>
+
+    <!-- К ДАТЕ (необязательно): день рождения, праздник — художница увидит дату в заявке -->
+    <div class="form-group fade-in-up delay-4">
+        <div class="urgent-card needed-card">
+            <span class="urgent-ic" aria-hidden="true"><i class="fa-regular fa-calendar"></i></span>
+            <div class="urgent-text">
+                <label for="needed-by" class="urgent-title" data-i18n="web_needed_by">Нужно к дате</label>
+                <span class="urgent-desc" id="needed-by-desc" data-i18n="web_needed_by_desc">Необязательно: если арт нужен к празднику или дню рождения</span>
+                <span class="urgent-desc needed-warn" id="needed-by-warn" role="status"></span>
+            </div>
+            <input type="date" id="needed-by" aria-describedby="needed-by-desc needed-by-warn">
         </div>
     </div>
 
@@ -503,7 +544,7 @@
             <div class="example-text" data-i18n="web_example_text"></div>
             <button type="button" class="example-use" id="example-use" data-i18n="web_example_use">Заполнить по этому плану</button>
         </div>
-        <textarea id="description" maxlength="2000" aria-describedby="desc-counter" data-i18n-ph="web_desc_ph" placeholder="Пример: хочу арт в стиле киберпанк..."></textarea>
+        <textarea id="description" maxlength="2000" aria-describedby="desc-counter" data-i18n-ph="web_desc_ph" placeholder="Например: хочу арт в стиле киберпанк..."></textarea>
         <div class="desc-counter" id="desc-counter" aria-live="polite">0 / 2000</div>
     </div>
 
@@ -559,7 +600,7 @@
     <div id="info-modal" class="custom-modal" role="dialog" aria-modal="true" aria-labelledby="info-modal-title">
         <div class="custom-modal-content">
             <div class="modal-icon-wrapper"><i class="fa-solid fa-bolt" aria-hidden="true"></i></div>
-            <h3 id="info-modal-title">О срочных заказах</h3>
+            <h3 id="info-modal-title">Срочный заказ ⚡️</h3>
             <div id="info-modal-text"></div>
             <button class="custom-modal-btn" id="info-modal-close" data-i18n="web_got_it">Понятно</button>
         </div>
@@ -574,7 +615,7 @@
     <!-- ОШИБКА ЗАГРУЗКИ -->
     <div class="screen" id="error-screen" role="alert">
         <div class="screen-icon"><i class="fa-solid fa-wifi" aria-hidden="true"></i></div>
-        <h2 data-i18n="web_load_error_title">Не удалось загрузить форму</h2>
+        <h2 data-i18n="web_load_error_title">Форма не загрузилась</h2>
         <p data-i18n="web_load_error_text">Проверьте интернет и попробуйте ещё раз.</p>
         <button type="button" class="screen-btn" id="retry-btn" data-i18n="web_retry">Повторить</button>
     </div>
@@ -585,9 +626,9 @@
         <h2 data-i18n="web_success_title">Заявка отправлена!</h2>
         <div class="order-badge" id="success-order"></div>
         <ol class="steps">
-            <li><span class="num">1</span><span data-i18n="web_success_step1">Художница посмотрит заявку и ответит в чате с ботом</span></li>
-            <li><span class="num">2</span><span data-i18n="web_success_step2">Если всё подходит — бот пришлёт способы оплаты</span></li>
-            <li><span class="num">3</span><span data-i18n="web_success_step3">Есть вопросы? Напишите боту — сообщение уйдёт художнице</span></li>
+            <li><span class="num">1</span><span data-i18n="web_success_step1">Я посмотрю заявку и отвечу в чате с ботом</span></li>
+            <li><span class="num">2</span><span data-i18n="web_success_step2">Если всё подходит - пришлю способы оплаты</span></li>
+            <li><span class="num">3</span><span data-i18n="web_success_step3">Есть вопросы? Пишите в чат с ботом, я отвечу</span></li>
         </ol>
         <button type="button" class="screen-btn" id="success-close" data-i18n="web_close">Закрыть</button>
     </div>
@@ -638,6 +679,7 @@
             QUEUE = PRICES.queue || null;
             commissionsOpen = PRICES.commissionsOpen !== false;
             document.getElementById('closed-banner').style.display = commissionsOpen ? 'none' : 'block';
+            renderVacation();
             // Расставляет цены по карточкам (data-price / data-mult) и обновляет выбранные значения
             const sections = { format: 'formats', color: 'colors', characters: 'characters', background: 'backgrounds' };
             for (const [category, key] of Object.entries(sections)) {
@@ -670,9 +712,42 @@
             }
             await langReady;
             applyTranslations(); // проценты срочности зависят от прайса
+            loadReviews(); // не обязательно: без отзывов форма работает как обычно
             await restoreDraft();
             showScreen('form');
             applyRepeatOptions(); // после showScreen: черновик сохраняется только на экране формы
+        }
+
+        // Галерея отзывов. Ошибка загрузки не мешает форме — блок просто остаётся скрытым
+        let REVIEWS = [];
+        async function loadReviews() {
+            try {
+                const res = await fetch('/api/reviews');
+                if (!res.ok) return;
+                REVIEWS = (await res.json()).reviews || [];
+                renderReviews();
+            } catch { /* без отзывов */ }
+        }
+        function renderReviews() {
+            const block = document.getElementById('reviews-block');
+            const slider = document.getElementById('reviews-slider');
+            block.hidden = !REVIEWS.length;
+            slider.replaceChildren(...REVIEWS.map(r => {
+                const card = document.createElement('div');
+                card.className = 'review-card';
+                const stars = document.createElement('div');
+                stars.className = 'review-stars';
+                stars.textContent = '⭐️'.repeat(r.rating);
+                stars.setAttribute('aria-label', `${r.rating}/5`);
+                const text = document.createElement('div');
+                text.className = 'review-text';
+                text.textContent = `«${r.text}»`;
+                const name = document.createElement('div');
+                name.className = 'review-name';
+                name.textContent = r.name || t('web_review_anon', {}, 'Клиент');
+                card.append(stars, text, name);
+                return card;
+            }));
         }
 
         // «Повторить заказ» из бота: index.html?repeat=1&format=…&color=…&characters=…&background=…
@@ -756,6 +831,40 @@
             updateChips();
             updateQueue();
             renderOptionPrices();
+            renderVacation();
+            updateNeededBy();
+            if (REVIEWS.length) renderReviews();
+        }
+
+        // «Нужно к дате»: от завтра до года вперёд. Раньше обычного срока (work_days) — подсказка про срочный заказ
+        const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        function updateNeededBy() {
+            const input = document.getElementById('needed-by');
+            const today = new Date();
+            input.min = isoDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1));
+            input.max = isoDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 365));
+            const warn = document.getElementById('needed-by-warn');
+            const days = QUEUE && QUEUE.workDays;
+            warn.textContent = '';
+            if (!input.value || !days) return;
+            const [y, m, d] = input.value.split('-').map(Number);
+            const left = Math.round((new Date(y, m - 1, d) - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 864e5);
+            if (left < days && !document.getElementById('urgent').checked) warn.textContent = t('web_needed_by_soon', { days }, 'Обычно арт готов через {days} дн. после оплаты: к этой дате лучше включить «Срочный заказ»').replace('{days}', days);
+        }
+        document.getElementById('needed-by').addEventListener('change', updateNeededBy);
+        document.getElementById('urgent').addEventListener('change', updateNeededBy);
+
+        // Плашка «в отпуске до …» (PRICES.vacation из /api/prices). Заметку художницы вставляем как текст, не HTML
+        function renderVacation() {
+            const banner = document.getElementById('vacation-banner');
+            const vacation = PRICES.vacation;
+            if (!vacation || !vacation.until) { banner.style.display = 'none'; return; }
+            const [y, m, d] = vacation.until.split('-').map(Number);
+            const date = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(langDict.date_locale || 'ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+            document.getElementById('vacation-title').textContent = t('web_vacation_title', { date }, '🌴 Я в отпуске до {date}').replace('{date}', date);
+            document.getElementById('vacation-text').textContent = t('web_vacation_text', {}, 'Заказ оформить можно, но отвечу и начну работу после отпуска.');
+            document.getElementById('vacation-note').textContent = vacation.note || '';
+            banner.style.display = 'block';
         }
 
         async function loadLanguage(langOverride) {
@@ -856,7 +965,7 @@
                 ? t('web_queue_full', {}, 'Сейчас все места заняты')
                 : t('web_queue_free', { free: QUEUE.freeSlots, max: QUEUE.maxSlots }, `Свободно мест: ${QUEUE.freeSlots} из ${QUEUE.maxSlots}`);
             document.getElementById('queue-sub').textContent = full
-                ? (urgent ? t('web_queue_urgent', {}, 'Срочный заказ пройдёт вне очереди') : t('web_queue_waitlist', {}, 'Заявка попадёт в лист ожидания'))
+                ? (urgent ? t('web_queue_urgent', {}, 'Срочный заказ пройдёт вне очереди') : t('web_queue_waitlist', {}, 'Заявка попадёт в лист ожидания, напишу, когда подойдёт очередь'))
                 : t('web_queue_days', { days: QUEUE.workDays }, `Готовность ≈ ${QUEUE.workDays} дн. после оплаты`);
         }
 
@@ -913,9 +1022,9 @@
             e.preventDefault();
             tg.HapticFeedback.impactOccurred('light');
 
-            infoModalTitle.innerText = langDict['urgent_info_title'] || 'О срочных заказах';
+            infoModalTitle.innerText = langDict['urgent_info_title'] || 'Срочный заказ ⚡️';
 
-            const rawText = t('urgent_info_text', {}, 'Срочный заказ позволяет обойти очередь!\n• Стоимость выше на {urgent}%.\n• Работа вне очереди.\n• Идеально к дедлайну.');
+            const rawText = t('urgent_info_text', {}, 'Срочный заказ идёт вне очереди\n\n• Цена выше на {urgent}%\n• Возьмусь за него первым\n• Подходит, если арт нужен к определённой дате');
             const lines = rawText.split('\n');
             let htmlStr = '';
 
@@ -1001,18 +1110,27 @@
 
             document.getElementById('price-container').classList.toggle('urgent', isUrgent);
 
-            // Кнопку Telegram трогаем только на экране формы: при отправке и на экране успеха у неё свои тексты
-            const isDark = document.body.classList.contains('dark-theme');
-            tg.MainButton.color = isDark ? '#B79CF0' : '#9B7BD8';
-            tg.MainButton.textColor = isDark ? '#120E1A' : '#FFFFFF';
             updateSticky(finalUah, finalUsdt, finalStars);
+            // Кнопку Telegram трогаем только на экране формы: при отправке и на экране успеха у неё свои тексты
             if (screenState !== 'form') return;
-            if (commissionsOpen) {
-                tg.MainButton.setText(`${t('web_submit', {}, 'Отправить заявку')} • ${finalUah} UAH`);
-            } else {
-                tg.MainButton.setText(t('web_notify_btn', {}, '🔔 Уведомить меня'));
-            }
-            if (!tg.MainButton.isVisible) tg.MainButton.show();
+            syncMainButton(commissionsOpen
+                ? `${t('web_submit', {}, 'Отправить заявку')} • ${finalUah} UAH`
+                : t('web_notify_btn', {}, '🔔 Уведомить меня'));
+        }
+
+        // Кнопка Telegram с суммой. Приложение Telegram на телефоне может рисовать кнопку с опозданием на одно
+        // обновление: выбрали «По пояс» — сумма не сменилась, выбрали «Аватарку» — показалась цена «По пояс».
+        // Поэтому всё ставим одним вызовом, а через мгновение досылаем ещё одно обновление с тем же текстом.
+        // Оно отличается только незаметным оттенком цвета: одинаковые состояния telegram-web-app.js не отправляет.
+        let mainButtonTimer = null;
+        function syncMainButton(text) {
+            const isDark = document.body.classList.contains('dark-theme');
+            const color = isDark ? '#B79CF0' : '#9B7BD8';
+            tg.MainButton.setParams({ text, color, text_color: isDark ? '#120E1A' : '#FFFFFF', is_visible: true });
+            clearTimeout(mainButtonTimer);
+            mainButtonTimer = setTimeout(() => {
+                if (screenState === 'form') tg.MainButton.setParams({ color: isDark ? '#B79CF1' : '#9B7BD9' });
+            }, 150);
         }
 
         tg.MainButton.onClick(() => {
@@ -1237,7 +1355,7 @@
                     renderRefs();
                     return blob;
                 }).catch(() => {
-                    tg.showAlert(t('web_photo_error', {}, 'Не удалось прочитать картинку'));
+                    tg.showAlert(t('web_photo_error', {}, 'Не получилось открыть картинку. Попробуйте другую'));
                     removeRef(ref.id);
                     return null;
                 });
@@ -1382,10 +1500,10 @@
                 });
                 if (!res.ok) throw new Error(await res.text());
                 tg.HapticFeedback.notificationOccurred('success');
-                tg.showAlert(t('web_notify_ok', {}, 'Готово!'), () => tg.close());
+                tg.showAlert(t('web_notify_ok', {}, 'Готово! Напишу, когда открою приём 💛'), () => tg.close());
             } catch (error) {
                 tg.HapticFeedback.notificationOccurred('error');
-                tg.showAlert(t('web_error', {}, 'Системная ошибка'));
+                tg.showAlert(t('web_error', {}, 'Что-то пошло не так. Попробуйте позже'));
             } finally {
                 screenState = 'form';
                 tg.MainButton.hideProgress();
@@ -1410,6 +1528,7 @@
                 formData.append('background', selections.background.value);
                 formData.append('description', descEl.value);
                 formData.append('isUrgent', document.getElementById('urgent').checked);
+                if (document.getElementById('needed-by').value) formData.append('neededBy', document.getElementById('needed-by').value);
                 formData.append('initData', tg.initData);
                 const blobs = (await Promise.all(refs.map(r => r.blob))).filter(Boolean);
                 blobs.forEach((blob, i) => formData.append('images', blob, `reference-${i + 1}.jpg`));
@@ -1432,7 +1551,7 @@
             } catch (error) {
                 console.error(error);
                 tg.HapticFeedback.notificationOccurred('error');
-                tg.showAlert(t('web_error', {}, 'Системная ошибка'));
+                tg.showAlert(t('web_error', {}, 'Что-то пошло не так. Попробуйте позже'));
             } finally {
                 if (!sent) {
                     screenState = 'form';

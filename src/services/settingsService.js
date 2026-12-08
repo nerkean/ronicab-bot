@@ -20,6 +20,11 @@ const SETTINGS_SCHEMA = {
     daily_digest:          { type: 'bool', default: true },            // утренняя сводка художнице
     digest_hour:           { type: 'int', min: 0, max: 23, default: 10 },  // во сколько (по Киеву) приходит сводка
     // Быстрые ответы в переписке: по шаблону на строку (до 6)
+    progress_ping_days:    { type: 'int', min: 0, max: 30, default: 3 },   // раз в сколько дней клиенту «работа идёт» (0 — не писать)
+    sketch_watermark:      { type: 'string', max: 32, default: '@ronicab' }, // водяной знак на скетче (латиница; пусто — без знака)
+    // Отпуск: до какой даты (YYYY-MM-DD, включительно, по Киеву; пусто — не в отпуске) и пара слов для клиентов
+    vacation_until:        { type: 'date', default: '' },
+    vacation_note:         { type: 'string', max: 300, default: '' },
     quick_replies:         { type: 'string', max: 1000, default: 'Спасибо за заказ! Скоро приступлю 🎨\nПолучила, отвечу чуть позже 💜\nОплату получила, спасибо!\nСкетч будет в ближайшие дни ✏️' },
 };
 
@@ -42,6 +47,13 @@ function normalizeValue(key, raw) {
     }
 
     const s = String(raw ?? '').trim();
+    if (spec.type === 'date') {
+        if (s === '') return '';
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+        const d = m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+        if (!d || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) throw new Error(`${key}: дата в формате ГГГГ-ММ-ДД`);
+        return s;
+    }
     if (spec.type === 'url') {
         if (s === '') return '';
         let u;
